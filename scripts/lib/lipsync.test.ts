@@ -4,9 +4,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { creditSchema } from "../../src/kit/schema.ts";
+import { type Credit, creditSchema } from "../../src/kit/schema.ts";
 import { aiCreditAllowed, generatedClips } from "./check.ts";
-import { cutInputs, LIPSYNC_MODEL, lipsyncCredit, windowIssues } from "./lipsync.ts";
+import { configSchema } from "./config.ts";
+import { cutInputs, klingSize, LIPSYNC_MODEL, LIPSYNC_MODELS, lipsyncClip, lipsyncCredit, pickModel, sourceIssue, windowIssues } from "./lipsync.ts";
 
 const made = (over = {}) =>
   lipsyncCredit({
@@ -52,6 +53,46 @@ test("another Replicate model in clips/ is still refused", () => {
   assert.deepEqual([...generatedClips([other])], []);
 });
 
+test("Kling and OmniHuman clips are lip-sync clips too, with their own model, author and source", () => {
+  const kling = creditSchema.parse(made({ model: "kling", input: { scaled_to: "1272x720" } }));
+  assert.equal(kling.generator?.model, LIPSYNC_MODELS.kling.replicate);
+  assert.match(kling.author, /Kling/);
+  assert.equal(aiCreditAllowed(kling), true);
+  const omni = creditSchema.parse(
+    made({ model: "omnihuman", source: { image: "images/singer.jpg", sourceUrl: "https://grok.com/imagine/post/xyz" }, input: { fast_mode: false }, prompt: "she sings softly" }),
+  );
+  assert.equal(omni.generator?.model, LIPSYNC_MODELS.omnihuman.replicate);
+  assert.equal(omni.generator?.prompt, "she sings softly");
+  assert.match(omni.author, /^Animated with OmniHuman/);
+  assert.match(omni.notes ?? "", /animated from the still images\/singer\.jpg/);
+  assert.deepEqual([...generatedClips([kling, omni])], ["singer_sync"]);
+  assert.ok([kling, omni].every(lipsyncClip));
+});
+
+test("sourceIssue lets through only the channel's own AI or OWN WORK media", () => {
+  const base = { file: "clips/a.mp4", title: "t", author: "a" } as Credit;
+  assert.equal(sourceIssue("clips/a.mp4", { ...base, license: "AI-GENERATED" }), null);
+  assert.equal(sourceIssue("clips/a.mp4", { ...base, license: "OWN WORK" }), null);
+  assert.match(sourceIssue("images/p.jpg", { ...base, license: "CC BY-SA" }) ?? "", /real, identifiable person/);
+  assert.match(sourceIssue("images/p.jpg", undefined) ?? "", /no credits\.json entry/);
+});
+
+test("klingSize upscales small clips into 720–1920 px, keeps fitting ones, refuses extreme aspects", () => {
+  assert.equal(klingSize(1280, 720), null);
+  assert.deepEqual(klingSize(848, 480), { w: 1272, h: 720 });
+  assert.deepEqual(klingSize(480, 848), { w: 720, h: 1272 });
+  assert.deepEqual(klingSize(3840, 2160), { w: 1920, h: 1080 });
+  assert.throws(() => klingSize(2000, 400), /aspect/);
+});
+
+test("windowIssues uses the model's limits, and skips the clip check for a still", () => {
+  const k = LIPSYNC_MODELS.kling;
+  assert.match(windowIssues({ clipSeconds: 10, songSeconds: 200, in: 0, from: 5, seconds: 1.5, min: k.min, max: k.max }).join(), /2–10/);
+  const o = LIPSYNC_MODELS.omnihuman;
+  assert.deepEqual(windowIssues({ songSeconds: 200, in: 0, from: 5, seconds: 25, min: o.min, max: o.max }), []);
+  assert.match(windowIssues({ songSeconds: 200, in: 0, from: 5, seconds: 31, min: o.min, max: o.max }).join(), /seconds/);
+});
+
 test("windowIssues accepts a window inside both the clip and the song", () => {
   assert.deepEqual(windowIssues({ clipSeconds: 10, songSeconds: 253, in: 0, from: 15.41, seconds: 3 }), []);
 });
@@ -79,4 +120,38 @@ test("cutInputs cuts a silent mp4 and a wav of the same length from the right of
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("cutInputs scales the clip to the size Kling needs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lipsync-"));
+  try {
+    const clip = join(dir, "clip.mp4");
+    const song = join(dir, "song.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=848x480:r=24:d=4", "-pix_fmt", "yuv420p", clip]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:d=10", song]);
+    const { video } = cutInputs({ clip, in: 0, song, from: 1, seconds: 2, dir, size: klingSize(848, 480) });
+    const wh = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", video], { encoding: "utf8" }).trim();
+    assert.equal(wh, "1272,720");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pickModel uses --model, else the config default, and refuses models turned off", () => {
+  const all = { default: "sync" as const, models: { sync: true, kling: true, omnihuman: true } };
+  assert.deepEqual(pickModel(undefined, all), { id: "sync" });
+  assert.deepEqual(pickModel("omnihuman", all), { id: "omnihuman" });
+  const syncOnly = { default: "sync" as const, models: { sync: true, kling: false, omnihuman: false } };
+  const off = pickModel("kling", syncOnly);
+  assert.ok("error" in off && /lipsync\.models\.kling: false/.test(off.error) && /On: sync/.test(off.error));
+  const bad = pickModel("wav2lip", all);
+  assert.ok("error" in bad && /must be one of/.test(bad.error));
+});
+
+test("config.yaml's lipsync section: sync-only by default, and the default must be turned on", () => {
+  const d = configSchema.parse({}).lipsync;
+  assert.equal(d.default, "sync");
+  assert.deepEqual(d.models, { sync: true, kling: false, omnihuman: false });
+  assert.equal(configSchema.safeParse({ lipsync: { default: "kling", models: { kling: false } } }).success, false);
+  assert.equal(configSchema.safeParse({ lipsync: { default: "kling", models: { kling: true } } }).success, true);
 });

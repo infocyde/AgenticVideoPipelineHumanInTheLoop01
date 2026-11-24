@@ -22,6 +22,7 @@ import { AI_LICENSE, type Credit } from "../src/kit/schema.ts";
 import { IMAGE_EXT, listMedia, scanAssets, VIDEO_EXT } from "./lib/assets.ts";
 import { loadConfig } from "./lib/config.ts";
 import { getSecret } from "./lib/env.ts";
+import { guardBudget, recordCost } from "./lib/costs.ts";
 import { fail, info, ok, parseArgs, paths, ROOT, SLUG_RE, warn } from "./lib/util.ts";
 
 const FLUX = "black-forest-labs/flux-3-image";
@@ -128,6 +129,7 @@ if (engine === "local") {
   type Prediction = { id: string; status: string; output?: string | string[] | null; error?: string | null; version?: string; urls: { get: string } };
   const input = { prompt, aspect_ratio: aspect, resolution, grounding: !!flags.grounding, safety_tolerance: safety, output_format: "png" };
 
+  const budget = guardBudget(slug, FLUX, 1, flags["over-budget"]);
   info(`generating "${name ?? "sample"}" with FLUX 3 (${aspect}, ${resolution}${input.grounding ? ", grounding on" : ""})…`);
   const res = await fetch(`https://api.replicate.com/v1/models/${FLUX}/predictions`, { method: "POST", headers: { ...headers, Prefer: "wait=60" }, body: JSON.stringify({ input }) });
   if (!res.ok) fail(`Replicate refused the request (${res.status}): ${(await res.text()).slice(0, 500)}`);
@@ -140,6 +142,7 @@ if (engine === "local") {
     if (!r.ok) fail(`polling failed (${r.status})`);
     pred = (await r.json()) as Prediction;
   }
+  if (pred.status === "succeeded") recordCost({ slug: slug ?? "-", tool: "generate", model: FLUX, units: 1, ref: pred.id, override: budget.override });
   if (pred.status !== "succeeded") fail(`generation ${pred.status}: ${pred.error ?? "no error message"} (prediction ${pred.id})`);
   const url = Array.isArray(pred.output) ? pred.output[0] : pred.output;
   if (!url) fail(`prediction ${pred.id} succeeded but returned no image`);

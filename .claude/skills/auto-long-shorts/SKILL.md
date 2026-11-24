@@ -47,6 +47,11 @@ Settings: `config.yaml` `auto_long_shorts:` (defaults: `min: 3`, `max: 3`, `min_
      lower unless they're huge and game-changing. One-off military incidents count too (the user, 2026-11-02, on a
      Su-57 lost on the ground: "a one off, and doesn't move the needle"): pick only what changes something bigger, such
      as a war's course, a market, a capability or a policy, however many accounts post it.
+   - **Ukraine war strikes** (the user's rule, 2026-11-21): a specific strike or target hit in the Russia–Ukraine
+     war (a refinery, depot, airbase, ship, bridge, a city struck overnight) is out, from either side, unless it
+     significantly moves the needle on the war effort (changes the front, removes a capability that matters,
+     shifts what a side can keep doing) or is a major escalation (a new kind of weapon or target, a strike on NATO
+     territory, a new country or force drawn in, nuclear signaling). The run report says which one a kept strike is.
    - **Ideas the user reposted or quoted** (a `You:` line in the report; the user's rule, 2026-11-02) are
      definite candidates: they count as epic, so the one-off rule above doesn't drop them, and they're picked
      before ideas without one. They still go through the similarity review and step 3's fact test, and still fit

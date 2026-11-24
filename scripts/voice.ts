@@ -28,6 +28,7 @@ import { createInterface } from "node:readline/promises";
 import { basename, join, relative, resolve } from "node:path";
 import type { EpisodeInput } from "../src/kit/schema.ts";
 import { loadConfig } from "./lib/config.ts";
+import { guardBudget, recordCost } from "./lib/costs.ts";
 import { elevenKey, elevenQuota, elevenVoices, MissingPermission, quotaLine, resolveElevenVoice } from "./lib/elevenlabs.ts";
 import { getSecret } from "./lib/env.ts";
 import { isMusicVideoSlug } from "./lib/musicVideo.ts";
@@ -101,6 +102,8 @@ const engine = (str("engine") ?? (askedClaude ? acVoice.engine : v.engine)) as "
 if (!["chatterbox", "kokoro", "qwen", "qwen-cloud", "elevenlabs"].includes(engine)) fail(`--engine must be chatterbox, kokoro, qwen, qwen-cloud or elevenlabs`);
 const cloud = engine === "qwen-cloud";
 const eleven = engine === "elevenlabs";
+// The episode the paid engines' spend is logged against (set once the slug is known; "-" for samples).
+let costSlug = "-";
 const model = (str("model") ?? v.chatterbox.model) as "turbo" | "standard";
 const refArg = str("reference") === "none" ? "" : (str("reference") ?? (askedClaude ? acVoice.reference : refDefault)); // --reference none: the standard model's built-in voice
 if (askedClaude) info(`Asked Claude episode: Claude's voice (config.yaml asked_claude.voice: ${engine}${engine !== "kokoro" && engine !== "elevenlabs" ? `, ${refArg}` : ""})`);
@@ -210,6 +213,7 @@ if (isSample) {
 
 // --- a whole episode
 const slug = requireSlug("npm run voice -- <slug> [--engine …] [--force]");
+costSlug = slug;
 if (isMusicVideoSlug(slug)) fail(`${slug} is a music video: there is no voiceover; music videos use \`npm run lyrics -- ${slug}\`.`);
 const p = paths(slug);
 if (!existsSync(p.script)) fail(`episodes/${slug}/voiceover.txt is missing. Write (and get approval for) the script first.`);
@@ -295,7 +299,16 @@ function synth(textFile: string, mp3: string, dir: string, tempo = 1, cache: Rec
     ...(replicate ? { REPLICATE_API_TOKEN: replicate.value } : {}),
     ...(elKey ? { ELEVENLABS_API_KEY: elKey } : {}),
   };
+  // Paid engines: stop before the call if a cap is already used up (the size of this run isn't known until the sentence
+  // cache has been checked, so it's logged after).
+  const budget = cloud ? guardBudget(costSlug, "qwen/qwen3-tts", 0, flags["over-budget"]) : eleven ? guardBudget(costSlug, "elevenlabs", 0, flags["over-budget"]) : null;
   const code = run(python, [voicePy, args], { env });
+  const usageFile = `${wav}.usage.json`;
+  if (existsSync(usageFile)) {
+    const u = JSON.parse(readFileSync(usageFile, "utf8")) as { model: string; units: number; requests: number };
+    if (u.requests > 0) recordCost({ slug: costSlug, tool: "voice", model: u.model, units: u.units, override: budget?.override });
+    rmSync(usageFile);
+  }
   if (code !== 0 || !existsSync(wav)) fail("speech synthesis failed (see above).");
   const speed = tempo !== 1 ? ["-filter:a", `atempo=${tempo}`] : [];
   if (run("ffmpeg", ["-v", "error", "-y", "-i", wav, ...speed, "-ar", "44100", "-c:a", "libmp3lame", "-q:a", "2", mp3]) !== 0) fail("ffmpeg could not encode the MP3.");

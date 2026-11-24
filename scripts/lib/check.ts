@@ -130,7 +130,7 @@ export const creditCoverageIssues = (slug: string, usedLib: Set<string>, extraFi
 
   epCredits.entries
     .filter((c) => c.license === AI_LICENSE && !aiCreditAllowed(c))
-    .forEach((c) => err("credits.json", `${c.file}: ${AI_LICENSE} is only allowed for images/ made by \`npm run generate\`, music/ made by \`npm run compose\` and clips/ made by \`npm run grok\``));
+    .forEach((c) => err("credits.json", `${c.file}: ${AI_LICENSE} is only allowed for images/ made by \`npm run generate\`, music/ made by \`npm run compose\` and clips/ made by \`npm run grok\` or \`npm run lipsync\``));
   libCredits.entries.filter((c) => c.license === AI_LICENSE).forEach((c) => err("library/credits.json", `${c.file}: ${AI_LICENSE} isn't allowed in the shared library`));
   return { epCredits, issues };
 };

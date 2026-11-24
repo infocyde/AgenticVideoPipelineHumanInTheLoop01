@@ -80,6 +80,26 @@ so the mouthing lands on that line in the song.
 - **First time:** try one lyric clip and tell the user how well the mouth follows the line before using the approach
   across a video. Note the result here.
 
+## Music videos: true lip-sync (`npm run lipsync`, paid)
+
+When the mouthing has to land on the song's own vocals rather than Grok's guess, use `npm run lipsync` (Replicate, the
+episode's Demucs vocals stem). Three models, chosen with `--model`:
+
+| `--model` | Starts from | Length | Best for |
+|---|---|---|---|
+| `sync` (default) | a clip in `clips/` | 0.5–20 s | the usual fix: keeps the Grok clip's motion, redraws the mouth (~$0.08/s) |
+| `kling` | a clip in `clips/` | 2–10 s (billed in 5 s steps) | a second try when sync smears or drifts on a stylized face; clips under 720 px are upscaled for the call |
+| `omnihuman` | a still in `images/` | 1–30 s | a whole sung line or verse from one still: head, face and upper-body motion, no Grok clip needed. `--prompt` steers the performance and camera ("sings with passion, slow push-in"), `--fast` trades quality for speed, `--seed` repeats a take |
+
+- **Source.** Only the channel's own `AI-GENERATED` clips and stills (Grok, `npm run generate`) or the user's
+  `OWN WORK`; the command refuses anything else, so a real person from an archive can't be animated. The same
+  "who sings" rule as above: a made-up character, face whole, front or three-quarter.
+- **OmniHuman stills.** The output takes the still's framing and aspect, so use a still already framed for the
+  shot (16:9 for episodes, 9:16 for Shorts), with the face large and the mouth closed or relaxed.
+- **Timing.** `--from` is the shot's first frame (cue − 0.12 s). Place the result with `"in": 0` and
+  `"note": "AI-GENERATED FOOTAGE"`. Watch it with the song: mouth on the words, held notes, no warping.
+- **Keep calls small.** Test one line first; a full verse through OmniHuman is a 30 s paid call.
+
 ## Procedure
 
 0. **Before.** Create `out/slideshow/pause` (remove it at the end). Load the chrome-browser skill and its tools in one

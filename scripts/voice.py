@@ -146,6 +146,12 @@ def plan(a, chunks, cache):
     return cached, todo, takes
 
 
+def write_usage(a, model, units, requests):
+    """What a paid engine used, for the cost ledger (voice.ts reads <out>.usage.json and logs it)."""
+    with open(a["out"] + ".usage.json", "w", encoding="utf-8") as f:
+        json.dump({"model": model, "units": units, "requests": requests}, f)
+
+
 def cloud_takes(a, chunks):
     """Qwen3-TTS on Replicate: upload the reference clip once, then voice every sentence in parallel.
     Returns ([float32 mono arrays], sample rate, stats). No seed input: a re-run gives a different take."""
@@ -386,6 +392,7 @@ def main():
         took = time.time() - t1
         print(f"  {len(audio) / sr:.1f}s of audio in {took:.0f}s ({spoken / max(took, 1e-6):.1f}x realtime); "
               f"Replicate GPU time {stats['gpu_seconds']}s", flush=True)
+        write_usage(a, CLOUD_MODEL, stats["gpu_seconds"], len(todo))
         return
 
     if a["engine"] == "elevenlabs":
@@ -399,6 +406,7 @@ def main():
         took = time.time() - t1
         print(f"  {len(audio) / sr:.1f}s of audio in {took:.0f}s ({spoken / max(took, 1e-6):.1f}x realtime); "
               f"ElevenLabs billed {stats['characters']} characters", flush=True)
+        write_usage(a, "elevenlabs", stats["characters"], len(chunks))
         return
 
     if not todo:  # every sentence is cached: no model to load

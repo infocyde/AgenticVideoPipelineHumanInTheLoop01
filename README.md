@@ -126,6 +126,8 @@ For a quick look, say *"recon light"*: Claude reads the last 125 posts on each l
 | `voice:` | Text-to-speech. `true`: Claude voices each approved script (`npm run voice`). `false`: you bring `voiceover.mp3`. | on (Qwen3-TTS cloning `collin_ro`, on Replicate: `qwen-cloud`) |
 | `shorts:` | Shorts made with every episode (`count` 1–3, `maxSeconds`). | off (ask for Shorts per episode) |
 | `music_gen:` | Composed music beds with Stable Audio 3 (`model`, `steps`, `lufs`). A fresh random seed every run. | on (medium) |
+| `budget:` | Paid API calls (FLUX stills, lip-sync, qwen-cloud and ElevenLabs voices) are logged to `costs/ledger.jsonl` with an estimated price (`prices:`, per second, image, GPU-second or character), and a call is stopped before it runs if it would take the video past `per_video_usd` or the month past `per_month_usd`. **Override one run** with `--over-budget "<reason>"` on the command (the reason is logged); raise a cap here to change it for good; `enabled: false` logs without stopping anything. See `npm run costs`. | on, $5 a video, $25 a month |
+| `lipsync:` | Which lip-sync models `npm run lipsync` may use, and Claude considers (`models:`, each `true`/`false`), and the one used without `--model` (`default`, which must be on). `sync` = Sync Labs lipsync-2-pro, `kling` = Kling Lip Sync, `omnihuman` = OmniHuman 1.5. See [Lip-sync](#lip-sync-music-videos). | all three on, default `sync` |
 | `licensing:` | `press_images`: official manufacturer press images (newsroom / press kit) of a product being discussed, credited `PRESS`. An opt-in risk: they're editorial-use material, not CC. Never the thumbnail. `stock_media`: Pixabay, Pexels and Coverr (own free licenses, not CC) for **music videos only**, searched first with `npm run stock` and credited `STOCK`. Risk: YouTube Content ID claims by contributors. | press on; stock: music-video |
 | `youtube:` | YouTube as a research source and clip source (`npm run youtube`, no API key). `search_youtube`: Claude searches YouTube and reads transcripts during the fact-check and asset steps (off: no YouTube unless you ask). `use_video_as_citation`: a video can be a cited source (off: videos are leads only, and a fact from one needs a non-YouTube source that confirms it). | both on |
 | `x_posts:` | Posts on X as sources (`npm run xpost`): official or well-known accounts only, archived with a screenshot, optionally shown on screen (credited `X POST`). Off: posts are leads only. | off |
@@ -420,6 +422,44 @@ npm run lyrics -- 2026-10-21-empires     # vocal stem, Whisper + forced alignmen
 
 Then `assets`, `check`, `preview`, `render` and `credits` as for any episode (`thumb` only if you ask for a kit thumbnail). The description includes the full lyrics. Footage gets no "FILE FOOTAGE" tags in a music video; AI stills still carry theirs.
 
+#### Lip-sync (music videos)
+
+`npm run lipsync` makes a singer's mouth follow the song's own vocals (the Demucs vocals stem from `npm run lyrics`), on Replicate. Each run is a paid call, so test one line before doing a whole chorus. Three models:
+
+| Model | Starts from | Length | What it does | Rough cost |
+|---|---|---|---|---|
+| `sync` (Sync Labs lipsync-2-pro) | a clip in `clips/` | 0.5–20 s | Redraws only the mouth; the clip's motion, face and framing stay. The best results so far. | ~$0.08/s |
+| `kling` (Kling Lip Sync) | a clip in `clips/` | 2–10 s | Same job, a second opinion for a shot where sync fails (a smear, a profile, a hand near the mouth). Clips under 720 px are upscaled for the call. | cheap, billed in 5 s steps |
+| `omnihuman` (OmniHuman 1.5) | a still in `images/` | 1–30 s | Makes the whole singing clip from one still: mouth, head, eyes and upper body, plus a camera move. `--prompt` steers it; `--fast` is quicker and rougher; `--seed` repeats a take. For a still that has to sing when there's no good Grok clip of it. | the priciest per second |
+
+**Turning models on and off.** In `config.yaml`:
+
+```yaml
+lipsync:
+  default: sync        # used when you don't pass --model; must be turned on below
+  models:
+    sync: true
+    kling: true        # false: npm run lipsync refuses --model kling, and Claude won't suggest it
+    omnihuman: true
+```
+
+A model set to `false` can't run (the command stops before any paid call and says which ones are on), and Claude doesn't consider it. Without the section, only `sync` is on.
+
+**Running it.** `--from` is where the shot starts in the song, in seconds: the shot's cue time minus 0.12 s. `--seconds` is how long.
+
+```powershell
+# the default model (sync): redraw a Grok clip's mouth, from 0 s into the clip, over 3 s of the song from 15.3 s
+npm run lipsync -- 2026-11-07-ride-the-biggest-waves-ii v_singer_perform v_singer_perform_sync --from 15.3 --in 0 --seconds 3
+# Kling on the same window
+npm run lipsync -- 2026-11-07-ride-the-biggest-waves-ii v_singer_perform v_singer_perform_kling --model kling --from 15.3 --seconds 3
+# OmniHuman from a still
+npm run lipsync -- 2026-11-07-ride-the-biggest-waves-ii g_singer_beach g_singer_beach_omni --model omnihuman --from 15.3 --seconds 3 --prompt "She sings passionately into the microphone, slow push-in"
+```
+
+The result lands in `clips/<name>.mp4` without audio (the song plays under it), credited `AI-GENERATED` with the model, the source, the stretch of song and the prediction. The inputs and the original output with sound are kept in `episodes/<slug>/raw/lipsync/<name>/`. Place it on the shot with `"in": 0` and `"note": "AI-GENERATED FOOTAGE"`, and watch it with the song in the preview. Use Bash (or `npx tsx scripts/lipsync.ts …`) rather than PowerShell, which can drop the flags.
+
+**Only the channel's own faces.** The source must be credited `AI-GENERATED` (a Grok clip or still, `npm run generate`) or `OWN WORK`. The command refuses anything else, so a photo or clip of a real person from an archive can't be made to sing. For OmniHuman, use a still already framed for the shot (16:9 for episodes, 9:16 for Shorts) with the face large and clear.
+
 ### 9. Upload to YouTube
 
 Say *"upload them to YouTube"* after the render and Claude runs the `youtube-upload` skill in YouTube Studio, in your own signed-in browser (through the Claude browser extension):
@@ -456,6 +496,8 @@ Say *"upload them to YouTube"* after the render and Claude runs the `youtube-upl
 | `npm run stock -- <slug> search "<q>" \| get <site>:<id> <name> \| import <file> <name> --site … --page <url> --author "…"` | Music videos only: Pixabay/Pexels search and download, or import a Coverr/Pexels browser download; STOCK credit (stock-media skill) |
 | `npm run grok -- <slug> import <name> --post <url> --prompt "..." [--resolution 480p\|720p] [--props first:a.jpg,ref:b.jpg,last:c.jpg]` / `frames <name>` | AI video clips from Grok Imagine, made in your browser (grok-imagine skill): import the saved clip without audio, credited AI-GENERATED with its post link; `frames` grabs its first and last frames to start the next clip |
 | `npm run grok -- <slug> still <name> --post <url> --prompt "..." [--aspect 16:9] [--props a.jpg]` | AI stills from Grok Imagine's Image mode (grok-imagine-image skill): fetches a plain generation's public copy (or uses an edit saved with `pick-file --save`), fills 1920×1080 or 1080×1920, credits it AI-GENERATED with its post link |
+| `npm run lipsync -- <slug> <clip\|still> <name> --from <song s> [--model sync\|kling\|omnihuman] [--in <clip s>] [--seconds 3] [--prompt "…"] [--fast] [--seed N]` | Music videos: lip-sync a clip (`sync`, `kling`) or make a singing clip from a still (`omnihuman`) to the vocals stem, on Replicate (paid). Only models turned on in `config.yaml` `lipsync:`; `default` without `--model`. Own AI or OWN WORK sources only. See [Lip-sync](#lip-sync-music-videos) |
+| `npm run costs [-- <slug>] [-- --backfill]` | Spend on paid API calls from `costs/ledger.jsonl` (estimates from `config.yaml` `budget.prices`): by month against the monthly cap, by model, the most expensive videos, and runs that went over a cap. `<slug>`: one video's calls. `--backfill`: add past FLUX stills and lip-sync clips from every `credits.json` (once; cloud voice runs from before the ledger aren't recorded anywhere). Any paid command (`generate` with FLUX, `lipsync`, `voice` with qwen-cloud or ElevenLabs) takes `--over-budget "<reason>"` to pass a cap for that one run |
 | `npm run shot -- <slug> <name> --url <url> [--selector "<css>"] [--license PD] [--highlight "..."]` | Screenshot part of a web page as a still, with credit |
 | `npm run xpost -- <slug> <post url> --basis "<why>" [--still <name>] [--no-media] [--light]` | A post on X as a source: archive it, optionally an on-screen still credited X POST (`x_posts.enabled` only) |
 | `npm run infographic -- <slug> <name> [--seconds 12] [--still]` | Render `episodes/<slug>/infographics/<name>.html` as a themed clip or still, with credit |
@@ -484,7 +526,7 @@ Errors block rendering:
 - Schema problems in `episode.json` (wrong field, wrong type, bad theme id).
 - A marker, stat, visual, beat, outro or CTA cue that isn't spoken where it should be: missing, out of order, or outside its segment. Nothing falls back silently. In Studio, unresolved cues also show as a red panel over the video.
 - A visual named in `episode.json` that isn't in `clips/` or `images/`.
-- A media file with no credits entry, or a license other than PD, CC0, CC BY or CC BY-SA. `AI-GENERATED` is accepted only for `npm run generate` and `npm run grok -- … still` stills (with their provenance record and an on-screen note), `npm run compose` music beds and `npm run grok` clips (with an on-screen note).
+- A media file with no credits entry, or a license other than PD, CC0, CC BY or CC BY-SA. `AI-GENERATED` is accepted only for `npm run generate` and `npm run grok -- … still` stills (with their provenance record and an on-screen note), `npm run compose` music beds, and `npm run grok` and `npm run lipsync` clips (with an on-screen note).
 - A YouTube clip that isn't CC BY or PD, is PD without its basis in `notes`, has no channel as author, isn't in `clips/`, has a missing or stale channel tag in `assets.json` (run `npm run assets`), or is the thumbnail. (A warning if the episode has YouTube clips while `youtube.search_youtube` is false.)
 - Estimated timing, a voiceover/timing duration mismatch, or a `voiceover.txt` edited since alignment.
 - A stale `assets.json`, a missing sound from the sfx preset, or a missing music file.

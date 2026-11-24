@@ -67,3 +67,5 @@ desktop.ini
 .playwright-mcp/
 
 temp_input/*
+# Cost ledger of paid API calls (npm run costs)
+/costs/

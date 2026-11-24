@@ -114,6 +114,38 @@ music_gen:
   steps: 8            # sampling steps (8 is the model's default; more doesn't help the post-trained models)
   lufs: -20.3         # integrated loudness of the bed (matches public/library/music/bed.mp3)
 
+budget:
+  # Every paid API call (FLUX stills, lip-sync, qwen-cloud and ElevenLabs voices) is logged to costs/ledger.jsonl
+  # with an estimated price, and stopped BEFORE it runs when it would take the video or the month past a cap.
+  # Override one run with --over-budget "<reason>" on the command (the reason is logged); raise a cap here for good.
+  # `npm run costs` shows the spend (`-- <slug>` for one video, `-- --backfill` to add past stills and lip-syncs).
+  # Replicate doesn't report what a call cost, so the prices are estimates per unit: edit them when you know better.
+  enabled: true          # false: log only, never stop a run
+  per_video_usd: 5      # one episode, Short or music video (its slug)
+  per_month_usd: 25     # everything, per calendar month (UTC)
+  prices:                # USD per unit
+    sync/lipsync-2-pro: 0.08              # per second
+    kwaivgi/kling-lip-sync: 0.014         # per second, billed in 5 s steps (fal's rate; Replicate's may differ)
+    bytedance/omni-human-1.5: 0.16        # per second (fal's rate; Replicate's may differ)
+    black-forest-labs/flux-3-image: 0.05  # per image (estimate)
+    qwen/qwen3-tts: 0.001                 # per GPU-second on Replicate (estimate)
+    elevenlabs: 0                         # per character; 0 = covered by your plan's quota (set it to count overage)
+
+lipsync:
+  # Lip-sync to a song's vocals with `npm run lipsync` (Replicate, a paid call each; music videos). Only the models
+  # turned on here can run, and Claude only considers those. `default` is the one used when no --model is given; it
+  # must be turned on. Order Claude tries them in: sync first; kling when a sync take fails (smear, profile, hand
+  # near the mouth); omnihuman when a still has to sing and there's no good Grok clip of it.
+  #   sync:      Sync Labs lipsync-2-pro. Redraws the mouth of an existing clip, keeps its motion. 0.5-20 s. ~$0.08/s
+  #   kling:     Kling Lip Sync. Same job, a second opinion. 2-10 s, billed in 5 s steps; clips under 720 px upscaled
+  #   omnihuman: ByteDance OmniHuman 1.5. A whole singing clip (head, face, body) from one still in images/. 1-30 s;
+  #              --prompt steers the performance and camera. The priciest per second.
+  default: sync
+  models:
+    sync: true
+    kling: true
+    omnihuman: true
+
 image_gen:
   # Where AI stills come from (npm run generate; the generate-image skill: a fallback when licensed footage fails).
   #   local_render: every still on this GPU with Z-Image Turbo (Tongyi-MAI, Apache-2.0), free, ~35-55 s each
