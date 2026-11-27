@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { type Credit, creditSchema } from "../../src/kit/schema.ts";
 import { aiCreditAllowed, generatedClips } from "./check.ts";
 import { configSchema } from "./config.ts";
-import { cutInputs, klingSize, LIPSYNC_MODEL, LIPSYNC_MODELS, lipsyncClip, lipsyncCredit, pickModel, sourceIssue, windowIssues } from "./lipsync.ts";
+import { costModel, cutInputs, klingSize, LIPSYNC_MODEL, LIPSYNC_MODELS, lipsyncClip, lipsyncCredit, pickModel, sourceIssue, windowIssues } from "./lipsync.ts";
 
 const made = (over = {}) =>
   lipsyncCredit({
@@ -93,6 +93,30 @@ test("windowIssues uses the model's limits, and skips the clip check for a still
   assert.match(windowIssues({ songSeconds: 200, in: 0, from: 5, seconds: 31, min: o.min, max: o.max }).join(), /seconds/);
 });
 
+test("Kling Avatar starts from a still, 2–30 s, and prices its pro mode on its own ledger key", () => {
+  const a = LIPSYNC_MODELS["kling-avatar"];
+  assert.equal(a.replicate, "kwaivgi/kling-avatar-v2");
+  assert.equal(a.source, "image");
+  assert.match(windowIssues({ songSeconds: 200, in: 0, from: 5, seconds: 1, min: a.min, max: a.max }).join(), /2–30/);
+  assert.deepEqual(windowIssues({ songSeconds: 200, in: 0, from: 5, seconds: 12, min: a.min, max: a.max }), []);
+  assert.equal(costModel("kling-avatar"), "kwaivgi/kling-avatar-v2");
+  assert.equal(costModel("kling-avatar", true), "kwaivgi/kling-avatar-v2:pro");
+  assert.equal(costModel("sync", true), "sync/lipsync-2-pro");
+  const made = lipsyncCredit({
+    model: "kling-avatar",
+    file: "clips/singer_ka.mp4",
+    name: "singer_ka",
+    source: { image: "images/singer.jpg" },
+    audio: { file: "stems/vocals.wav", from: 10 },
+    seconds: 4,
+    predictionId: "p1",
+    input: { mode: "std" },
+    created: "2026-11-25T00:00:00Z",
+  });
+  assert.match(made.author, /Animated with Kling Avatar 2\.0/);
+  assert.ok(lipsyncClip(made));
+});
+
 test("windowIssues accepts a window inside both the clip and the song", () => {
   assert.deepEqual(windowIssues({ clipSeconds: 10, songSeconds: 253, in: 0, from: 15.41, seconds: 3 }), []);
 });
@@ -138,10 +162,11 @@ test("cutInputs scales the clip to the size Kling needs", () => {
 });
 
 test("pickModel uses --model, else the config default, and refuses models turned off", () => {
-  const all = { default: "sync" as const, models: { sync: true, kling: true, omnihuman: true } };
+  const all = { default: "sync" as const, models: { sync: true, kling: true, omnihuman: true, "kling-avatar": true } };
   assert.deepEqual(pickModel(undefined, all), { id: "sync" });
   assert.deepEqual(pickModel("omnihuman", all), { id: "omnihuman" });
-  const syncOnly = { default: "sync" as const, models: { sync: true, kling: false, omnihuman: false } };
+  assert.deepEqual(pickModel("kling-avatar", all), { id: "kling-avatar" });
+  const syncOnly = { default: "sync" as const, models: { sync: true, kling: false, omnihuman: false, "kling-avatar": false } };
   const off = pickModel("kling", syncOnly);
   assert.ok("error" in off && /lipsync\.models\.kling: false/.test(off.error) && /On: sync/.test(off.error));
   const bad = pickModel("wav2lip", all);
@@ -151,7 +176,8 @@ test("pickModel uses --model, else the config default, and refuses models turned
 test("config.yaml's lipsync section: sync-only by default, and the default must be turned on", () => {
   const d = configSchema.parse({}).lipsync;
   assert.equal(d.default, "sync");
-  assert.deepEqual(d.models, { sync: true, kling: false, omnihuman: false });
+  assert.deepEqual(d.models, { sync: true, kling: false, omnihuman: false, "kling-avatar": false });
+  assert.equal(configSchema.safeParse({ lipsync: { default: "kling-avatar", models: { "kling-avatar": true } } }).success, true);
   assert.equal(configSchema.safeParse({ lipsync: { default: "kling", models: { kling: false } } }).success, false);
   assert.equal(configSchema.safeParse({ lipsync: { default: "kling", models: { kling: true } } }).success, true);
 });

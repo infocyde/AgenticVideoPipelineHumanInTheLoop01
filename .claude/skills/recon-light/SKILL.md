@@ -21,7 +21,7 @@ Read `config.yaml` `recon_light:` (list URLs come from `recon: lists`). Defaults
 | `picks` | 10 | items in the file |
 | `youtube` | `true` | do the YouTube check (step 2b) |
 | `youtube_topics` | 10 | topic pages opened in Studio's Trends tab: one per pick, so every pick is checked (keep it equal to `picks`) |
-| `model` | `haiku` | who runs it: `haiku`, `sonnet` or `opus` (an agent on the latest of that model), or `main` (this session) |
+| `model` | `sonnet` | who runs it: `haiku`, `sonnet` or `opus` (an agent on the latest of that model), or `main` (this session) |
 
 ## Who runs it: `model`
 

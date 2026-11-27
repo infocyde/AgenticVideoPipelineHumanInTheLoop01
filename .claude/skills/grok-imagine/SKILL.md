@@ -90,6 +90,9 @@ episode's Demucs vocals stem). Three models, chosen with `--model`:
 | `sync` (default) | a clip in `clips/` | 0.5–20 s | the usual fix: keeps the Grok clip's motion, redraws the mouth (~$0.08/s) |
 | `kling` | a clip in `clips/` | 2–10 s (billed in 5 s steps) | a second try when sync smears or drifts on a stylized face; clips under 720 px are upscaled for the call |
 | `omnihuman` | a still in `images/` | 1–30 s | a whole sung line or verse from one still: head, face and upper-body motion, no Grok clip needed. `--prompt` steers the performance and camera ("sings with passion, slow push-in"), `--fast` trades quality for speed, `--seed` repeats a take |
+| `kling-avatar` | a still in `images/` | 2–30 s | the same job as omnihuman at about a third of the price (~$0.056/s; `--pro` ~$0.11/s); made for speech and singing. `--prompt` steers it |
+
+Choosing the model per shot, planning the takes against the budget and checking them: the **lipsync** skill.
 
 - **Source.** Only the channel's own `AI-GENERATED` clips and stills (Grok, `npm run generate`) or the user's
   `OWN WORK`; the command refuses anything else, so a real person from an archive can't be animated. The same

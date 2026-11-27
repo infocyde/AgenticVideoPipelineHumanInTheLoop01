@@ -11,13 +11,17 @@ import { fail, ROOT, warn } from "./util.ts";
 export const LEDGER = join(ROOT, "costs", "ledger.jsonl");
 
 /** What each model is billed by. Kling bills in 5-second steps. */
-export const UNITS: Record<string, "second" | "image" | "gpu-second" | "character"> = {
+export const UNITS: Record<string, "second" | "image" | "gpu-second" | "character" | "megapixel"> = {
   "sync/lipsync-2-pro": "second",
   "kwaivgi/kling-lip-sync": "second",
   "bytedance/omni-human-1.5": "second",
+  "kwaivgi/kling-avatar-v2": "second",
+  "kwaivgi/kling-avatar-v2:pro": "second",
   "black-forest-labs/flux-3-image": "image",
   "qwen/qwen3-tts": "gpu-second",
   elevenlabs: "character",
+  "fal-ai/topaz/upscale/video": "second",
+  "fal-ai/seedvr/upscale/video": "megapixel",
 };
 
 export type CostEntry = {

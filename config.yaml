@@ -127,24 +127,33 @@ budget:
     sync/lipsync-2-pro: 0.08              # per second
     kwaivgi/kling-lip-sync: 0.014         # per second, billed in 5 s steps (fal's rate; Replicate's may differ)
     bytedance/omni-human-1.5: 0.16        # per second (fal's rate; Replicate's may differ)
+    kwaivgi/kling-avatar-v2: 0.056        # per second, std mode (Replicate's listed rate, 2026-11-25)
+    kwaivgi/kling-avatar-v2:pro: 0.112    # per second, --pro mode (Replicate's listed rate, rounded)
     black-forest-labs/flux-3-image: 0.05  # per image (estimate)
     qwen/qwen3-tts: 0.001                 # per GPU-second on Replicate (estimate)
     elevenlabs: 0                         # per character; 0 = covered by your plan's quota (set it to count overage)
+    fal-ai/topaz/upscale/video: 0.01      # per second of video (fal's listed rate, 2026-11-25; npm run upscale)
+    fal-ai/seedvr/upscale/video: 0.001    # per output megapixel, all frames (fal's listed rate, 2026-11-25)
 
 lipsync:
   # Lip-sync to a song's vocals with `npm run lipsync` (Replicate, a paid call each; music videos). Only the models
   # turned on here can run, and Claude only considers those. `default` is the one used when no --model is given; it
-  # must be turned on. Order Claude tries them in: sync first; kling when a sync take fails (smear, profile, hand
-  # near the mouth); omnihuman when a still has to sing and there's no good Grok clip of it.
-  #   sync:      Sync Labs lipsync-2-pro. Redraws the mouth of an existing clip, keeps its motion. 0.5-20 s. ~$0.08/s
-  #   kling:     Kling Lip Sync. Same job, a second opinion. 2-10 s, billed in 5 s steps; clips under 720 px upscaled
-  #   omnihuman: ByteDance OmniHuman 1.5. A whole singing clip (head, face, body) from one still in images/. 1-30 s;
-  #              --prompt steers the performance and camera. The priciest per second.
+  # must be turned on. How Claude picks (the lipsync skill): sync for the key lines; kling to stretch the budget
+  # (about a fifth of the price per take) or when a sync take fails (smear, profile, hand near the mouth);
+  # kling-avatar, then omnihuman, when a still has to sing and there's no good Grok clip of it.
+  #   sync:         Sync Labs lipsync-2-pro. Redraws the mouth of an existing clip, keeps its motion. 0.5-20 s. ~$0.08/s
+  #   kling:        Kling Lip Sync. Same job, ~$0.07 a take up to 5 s. 2-10 s, billed in 5 s steps; clips under 720 px
+  #                 upscaled. Takes come back ~0.1 s shorter than asked.
+  #   kling-avatar: Kling Avatar 2.0. A singing clip from one still in images/ (made for speech and singing). 2-30 s;
+  #                 --prompt steers it, --pro for the higher mode. ~$0.056/s std, ~$0.11/s pro.
+  #   omnihuman:    ByteDance OmniHuman 1.5. A whole singing clip (head, face, body) from one still in images/. 1-30 s;
+  #                 --prompt steers the performance and camera. The priciest per second.
   default: sync
   models:
     sync: true
     kling: true
     omnihuman: true
+    kling-avatar: true
 
 image_gen:
   # Where AI stills come from (npm run generate; the generate-image skill: a fallback when licensed footage fails).
@@ -259,9 +268,38 @@ recon_light:
   picks: 10           # items in the file (fewer if fewer are worth it; 5 until 2026-11-04)
   youtube: true       # quick YouTube check: what people search and watch, on every pick (2026-11-09)
   youtube_topics: 10  # Studio topic pages opened: one per pick, so every pick is checked (5 until 2026-11-09)
-  model: haiku        # model that does the reading and writing, in its own agent: haiku, sonnet or opus (latest of
+  model: sonnet       # model that does the reading and writing, in its own agent: haiku, sonnet or opus (latest of
                       # each), or main to do it in the current session on whatever model that runs. A change applies
-                      # to the next run.
+                      # to the next run. sonnet since 2026-11-27 (haiku before).
+
+yt_trends:
+  # YouTube-first video ideas (the yt-trends skill; say "youtube trends" or "what's trending on YouTube"). Reads
+  # Studio's Research hub in your browser, read-only (outliers in the channel's niche, what its viewers watched,
+  # recent uploads), searches each lane below for the last 7 days, then checks the candidates with npm run yt-trends
+  # (no browser: views per hour, views vs subscribers, YouTube's search suggestions). One file,
+  # recon/youtube/<date>-<HHmm>.md, shown in chat too. YouTube's public Trending page was retired in 2025: there is
+  # no global list to read, so "trending" here means overperforming in the channel's lanes. (2026-11-27)
+  ideas: 10           # at most this many ideas in the file (fewer when fewer are worth it)
+  cards: 30           # videos read per Studio page (each feed has ~90)
+  seeds:              # lane searches in Studio (last 7 days, English, Videos); edit freely
+    - artificial intelligence
+    - new ai model
+    - humanoid robot
+    - drone warfare
+    - hypersonic missile
+    - china military
+    - iran
+    - nvidia gpu
+    - cyber attack
+    - spy
+    - surveillance
+    - shortage
+    - ai companion
+  check_terms: 12     # at most this many candidate terms sent to npm run yt-trends (~20-30 s each)
+  period: week        # npm run yt-trends window for the candidate check: today, week or month
+  top: 5              # most-viewed videos listed per candidate term
+  deep: 2             # of those, opened for subscribers, age and views per hour (3 made a 20-term check take 11 min)
+  model: sonnet       # who runs it, in its own agent: haiku, sonnet or opus (latest of each), or main (this session)
 
 upload:
   # Themes whose videos go to ANOTHER channel (the user's rule, 2026-11-01): Claude never uploads them. Enforced in

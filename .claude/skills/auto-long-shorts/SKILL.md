@@ -62,15 +62,19 @@ Settings: `config.yaml` `auto_long_shorts:` (defaults: `min: 3`, `max: 3`, `min_
    skip / update / new. Skips go in the run report with the video they match.
 3. Drop an idea that can't stand on facts: a single unverified claim or a rumour with no reputable outlet. Note
    why. (A story about people is fine: show them in licensed photos, CLAUDE.md "Show the people involved".)
-4. Keep the best **up to `max`**. If fewer than `min` survive, make only those (even zero) and say so: never pad the
-   batch with weak or merely solid ideas.
-5. Slugs: `<YYYY-MM-DD>-<short-topic>`. Series and theme: `dispatch` theme; brand "ON MILITARY" for war, defense
+4. **Success rating gate** (the user's rule, 2026-11-27): rate each surviving idea Low, Medium or High for passing
+   500 views with the points table in new-episode section 8b ("Success rating"), judging the hook by the angle the
+   script will lead with. Make **only the High ones**. If none is High, make **only the single best Medium**. Lows
+   are never made. Put every idea's rating and points in the run report, and log the made ones' in `notes.md`.
+5. Keep the best **up to `max`** of what passed the gate. If fewer than `min` survive, make only those (even zero)
+   and say so: never pad the batch with weak or merely solid ideas.
+6. Slugs: `<YYYY-MM-DD>-<short-topic>`. Series and theme: `dispatch` theme; brand "ON MILITARY" for war, defense
    and security stories, "ON TECH WATCH" for tech and business, otherwise the series the report's "Fits" line names.
    Never a theme in `config.yaml` `upload.blocked_themes` (`car-comparisons`): those videos go to another channel and
    are never uploaded by Claude.
-6. **Neutrality:** when Anthropic is a subject, the script attributes every claim, includes the risks and
+7. **Neutrality:** when Anthropic is a subject, the script attributes every claim, includes the risks and
    criticisms, and the upload gets the disclosure line (step 4).
-7. **One standard for every side** (CLAUDE.md rule 9, the user's rule, 2026-11-02): the US and its allies are judged
+8. **One standard for every side** (CLAUDE.md rule 9, the user's rule, 2026-11-02): the US and its allies are judged
    by the same standard as their adversaries, with no excuses for one side and a saintly bar for the other. The
    writer applies it, and review (step 2) enforces it with the swap test. Recon blurbs are leads, so their framing
    doesn't carry into the script.

@@ -1,5 +1,6 @@
 // Lip-sync for `npm run lipsync`, on Replicate: redraw the mouth of an existing clip to the song's vocals (Sync Labs'
-// lipsync-2-pro, the default, or Kling Lip Sync), or bring a still to life singing them (ByteDance's OmniHuman 1.5).
+// lipsync-2-pro, the default, or Kling Lip Sync), or bring a still to life singing them (ByteDance's OmniHuman 1.5 or
+// Kling Avatar 2.0).
 // The pure parts, the input cutting and the provenance record.
 import { execFileSync } from "node:child_process";
 import { copyFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { AI_LICENSE, OWN_LICENSE, type Credit } from "../../src/kit/schema.ts";
 
 export const LIPSYNC_PROVIDER = "replicate";
 
-export type LipsyncModelId = "sync" | "kling" | "omnihuman";
+export type LipsyncModelId = "sync" | "kling" | "omnihuman" | "kling-avatar";
 export type LipsyncModel = {
   /** The Replicate model. */
   replicate: string;
@@ -28,7 +29,12 @@ export const LIPSYNC_MODELS: Record<LipsyncModelId, LipsyncModel> = {
   kling: { replicate: "kwaivgi/kling-lip-sync", label: "Kling Lip Sync (Kuaishou)", source: "clip", min: 2, max: 10 },
   // Audio under 35 s. Makes the whole performance (head, face, body) from one still, with an optional prompt.
   omnihuman: { replicate: "bytedance/omni-human-1.5", label: "OmniHuman 1.5 (ByteDance)", source: "image", min: 1, max: 30 },
+  // Kling Avatar 2.0: a talking or singing clip from one still (speech and singing, up to 1080p/48 fps), optional prompt,
+  // mode std (~$0.056/s) or pro (~$0.11/s, --pro). Audio under 5 MB, so it's sent as MP3. Kept to 30 s a call.
+  "kling-avatar": { replicate: "kwaivgi/kling-avatar-v2", label: "Kling Avatar 2.0 (Kuaishou)", source: "image", min: 2, max: 30 },
 };
+/** The cost-ledger key for a run: Kling Avatar's pro mode is priced on its own. */
+export const costModel = (id: LipsyncModelId, pro = false) => `${LIPSYNC_MODELS[id].replicate}${id === "kling-avatar" && pro ? ":pro" : ""}`;
 export const LIPSYNC_MODEL_IDS = Object.keys(LIPSYNC_MODELS) as LipsyncModelId[];
 /** The default model (the original lip-sync). */
 export const LIPSYNC_MODEL = LIPSYNC_MODELS.sync.replicate;
@@ -112,11 +118,18 @@ export const cutAudio = ({ song, from, seconds, out }: { song: string; from: num
   return out;
 };
 
-/** For a still: copies it as `dir`/image.<ext> and cuts `dir`/audio.wav. */
-export const imageInputs = ({ image, song, from, seconds, dir }: { image: string; song: string; from: number; seconds: number; dir: string }) => {
+/** Writes the stretch as a 192 kbps stereo MP3 (for models with a small audio cap: Kling Avatar takes 5 MB at most). */
+export const cutAudioMp3 = ({ song, from, seconds, out }: { song: string; from: number; seconds: number; out: string }) => {
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", String(from), "-i", song, "-t", String(seconds), "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", out]);
+  return out;
+};
+
+/** For a still: copies it as `dir`/image.<ext> and cuts `dir`/audio.wav (or audio.mp3 with `mp3`). */
+export const imageInputs = ({ image, song, from, seconds, dir, mp3 = false }: { image: string; song: string; from: number; seconds: number; dir: string; mp3?: boolean }) => {
   const still = join(dir, `image${extname(image).toLowerCase()}`);
   copyFileSync(image, still);
-  return { image: still, audio: cutAudio({ song, from, seconds, out: join(dir, "audio.wav") }) };
+  const audio = mp3 ? cutAudioMp3({ song, from, seconds, out: join(dir, "audio.mp3") }) : cutAudio({ song, from, seconds, out: join(dir, "audio.wav") });
+  return { image: still, audio };
 };
 
 type Made = {

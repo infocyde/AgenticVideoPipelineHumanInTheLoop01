@@ -223,6 +223,21 @@ YouTube Shorts are vertical (9:16, 1080×1920) and each one is its own small epi
 A long Short is a Short with `"long": true`: vertical, **1:00 to 2:30** (`config.yaml` `shorts.long`), with 2–10 chapters. Everything in section 8 applies, except:
 
 - **Similarity review:** section 0 applies to long Shorts too, before any research.
+- **Success rating (the user's rule, 2026-11-27):** before making a long Short, rate its chance of passing **500 views** as **Low, Medium or High**, and show it to the user. In a manual run, show it before research, then again with the scripts at the approval stop, re-scored with the written hook. The auto run makes only High ones, or the single best Medium if none is High (auto-long-shorts step 1). Score these points from data, not taste:
+
+  | Factor | +1 | 0 | −1 |
+  |---|---|---|---|
+  | **Channel baseline:** share of public Shorts from the last ~10 days over 500 views, in the newest `analytics/vidanalysis/<date>.json` | ≥ 40% | 15–40% | < 15% |
+  | **Lane history:** the same lane's share over 500, all public Shorts (cyber, military, geopolitics, AI/tech, space…) | ≥ 50% | no history, or 30–50% | < 30% |
+  | **YouTube demand** (yt-trends or recon's YouTube line) | several channels with fresh videos ≥ 100K or ≥ 5K views/hour, and suggestions naming the story | some | nobody searching or posting |
+  | **Opening** | thin coverage, foreign-language only, or a debunk/new angle on a crowded story | crowded, nothing new to add | |
+  | **Hook** | leads with a big specific claim and an honest open question (the breakout pattern in vidanalysis 2026-11-26) | plain hook | |
+  | **Same story before** | | none | the channel's earlier Short on it got < 100 views, or one went out in the last 3 days |
+
+  **High** ≥ 4 · **Medium** 2–3 · **Low** ≤ 1. Ties between Mediums go to the higher lane share, then the stronger demand. Show each rating with its points in one line ("Medium (3): baseline −1, military +1, demand +1, opening +1, hook +1"). Log it in `notes.md` under "Success rating" so the next vidanalysis can check it against real views. This compute gives the baseline and lane shares:
+  ```
+  python -c "import json,re,glob;f=sorted(glob.glob('analytics/vidanalysis/*.json'))[-1];d=json.load(open(f,encoding='utf-8'));n=lambda v:(lambda m:float(m[1])*{'k':1e3,'m':1e6}.get(m[2].lower(),1) if m else 0)(re.match(r'([\d.]+)\s*([KkMm]?)',str(v).replace(',','')));s=[x for x in d['shorts'] if x.get('visibility','').lower().startswith('pub')];print(f,len(s),'public Shorts');[print(x['date'],int(n(x['views'])),x['title'][:70]) for x in s]"
+  ```
 
 - **Scaffold:** standalone `npm run new -- <slug> --format long-short [--count <chapters>]`, or from an episode `npm run short -- <slug> --long [--scenes N] [--theme id]`. The scaffold sets `"long": true`, theme `dispatch` (standalone; from an episode it keeps the parent's theme unless `--theme`), `audio.music` level **0.6** with `duck: true` (the same as the episode default since 2026-11-19), and no `audio.voiceSpeed`, so the voice plays at 1.0× (`shorts.long.voiceSpeed: 1.0`; 1.1–1.2 until 2026-11-01).
 - **Script:** at 1.0× the narration runs ~2.6 words a second, so write **155–390 words** (aim ~260–310 for 1:40–2:00). Hook in the first 2 s; a title line ("These are the five things to know about…"); 3–6 chapters, each opening on a distinctive marker inside a full sentence and carrying one idea plus a number or a consequence; one outro line; a CTA. Fit more content per chapter rather than more chapters: two or three sentences each. Same ear rules (numbers spelled out, no colons, no fragments).

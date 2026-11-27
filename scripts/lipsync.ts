@@ -8,6 +8,9 @@
 //       [--temperature 0.5] [--sync-mode cut_off]  (sync only)  [--audio <wav>] [--force]
 //   npm run lipsync -- <slug> <image> <name> --from <song seconds> --model omnihuman [--seconds 3]
 //       [--prompt "..."] [--fast] [--seed N] [--audio <wav>] [--force]
+//   npm run lipsync -- <slug> <image> <name> --from <song seconds> --model kling-avatar [--seconds 3]
+//       [--prompt "..."] [--pro] [--audio <wav>] [--force]
+//   kling-avatar  Kling Avatar 2.0: a singing clip from one still (it handles singing), std ~$0.056/s, --pro ~$0.11/s.
 //
 // The source must be the channel's own: a clip or still credited AI-GENERATED (Grok, npm run generate) or OWN WORK.
 // Cuts the source (a clip from --in, or the still from images/) and the episode's vocals stem (the lyrics step's Demucs
@@ -23,11 +26,11 @@ import { episodeVoiceover, IMAGE_EXT, scanAssets } from "./lib/assets.ts";
 import { getSecret } from "./lib/env.ts";
 import { loadConfig } from "./lib/config.ts";
 import { guardBudget, recordCost } from "./lib/costs.ts";
-import { cutInputs, imageInputs, klingSize, LIPSYNC_MODEL_IDS, LIPSYNC_MODELS, lipsyncCredit, type LipsyncModelId, pickModel, sourceIssue, SYNC_MODES, windowIssues } from "./lib/lipsync.ts";
+import { costModel, cutInputs, imageInputs, klingSize, LIPSYNC_MODEL_IDS, LIPSYNC_MODELS, lipsyncCredit, type LipsyncModelId, pickModel, sourceIssue, SYNC_MODES, windowIssues } from "./lib/lipsync.ts";
 import { fail, info, ok, parseArgs, paths, requireSlug, ROOT, warn } from "./lib/util.ts";
 
 const usage =
-  "npm run lipsync -- <slug> <clip|image> <name> --from <song seconds> [--model sync|kling|omnihuman] [--in <clip seconds>] [--seconds 3] [--temperature 0.5] [--sync-mode cut_off] [--prompt \"...\"] [--fast] [--seed N] [--audio <wav>] [--force] [--over-budget \"<reason>\"]";
+  "npm run lipsync -- <slug> <clip|image> <name> --from <song seconds> [--model sync|kling|omnihuman|kling-avatar] [--in <clip seconds>] [--seconds 3] [--temperature 0.5] [--sync-mode cut_off] [--prompt \"...\"] [--fast] [--seed N] [--pro] [--audio <wav>] [--force] [--over-budget \"<reason>\"]";
 const { positional, flags } = parseArgs();
 const slug = requireSlug(usage);
 const [, srcName, name] = positional;
@@ -54,7 +57,7 @@ if (!srcName || !name) fail(`Give the source ${fromImage ? "still (images/)" : "
 if (!/^[a-z0-9_-]+$/.test(name)) fail(`The name must be lowercase letters, digits, _ or - (got "${name}")`);
 
 // Flags that only one model reads: say so rather than drop them silently.
-const only: Record<string, LipsyncModelId[]> = { temperature: ["sync"], "sync-mode": ["sync"], in: ["sync", "kling"], prompt: ["omnihuman"], fast: ["omnihuman"], seed: ["omnihuman"] };
+const only: Record<string, LipsyncModelId[]> = { temperature: ["sync"], "sync-mode": ["sync"], in: ["sync", "kling"], prompt: ["omnihuman", "kling-avatar"], fast: ["omnihuman"], seed: ["omnihuman"], pro: ["kling-avatar"] };
 for (const [k, models] of Object.entries(only)) if (flags[k] !== undefined && !models.includes(modelId)) warn(`--${k} is ignored by --model ${modelId} (only ${models.join(", ")})`);
 
 // --- the source: a clip in clips/, or a still in images/ (any image extension)
@@ -64,7 +67,7 @@ const srcFile = (() => {
   const ext = IMAGE_EXT.find((e) => existsSync(join(p.pub, "images", `${base}${e}`)));
   return join(p.pub, "images", `${base}${ext ?? (extname(srcName) || ".jpg")}`);
 })();
-if (!existsSync(srcFile)) fail(`no ${fromImage ? "still" : "clip"} ${rel(srcFile)}${fromImage ? " (OmniHuman starts from a still in images/)" : ""}`);
+if (!existsSync(srcFile)) fail(`no ${fromImage ? "still" : "clip"} ${rel(srcFile)}${fromImage ? ` (${modelId} starts from a still in images/)` : ""}`);
 const srcRel = `${fromImage ? "images" : "clips"}/${srcFile.split(/[\\/]/).pop()}`;
 const out = join(p.pub, "clips", `${name}.mp4`);
 if (existsSync(out) && !flags.force) fail(`"${name}.mp4" already exists for this episode. Pick another name, or pass --force to replace it.`);
@@ -116,18 +119,20 @@ if (modelId === "kling") {
 const token = getSecret("REPLICATE_API_TOKEN");
 if (!token) fail("REPLICATE_API_TOKEN not found in the environment or in a .env file in this folder or its parents.");
 const auth = { Authorization: `Bearer ${token!.value}` };
-const budget = guardBudget(slug, model.replicate, seconds, flags["over-budget"]);
+const pro = modelId === "kling-avatar" && !!flags.pro;
+const ledgerModel = costModel(modelId, pro);
+const budget = guardBudget(slug, ledgerModel, seconds, flags["over-budget"]);
 
 // --- cut the inputs (kept with the episode)
 const dir = join(p.src, "raw", "lipsync", name);
 mkdirSync(dir, { recursive: true });
 const cut = fromImage
-  ? { ...imageInputs({ image: srcFile, song: audioPath, from: start, seconds, dir }), video: undefined }
+  ? { ...imageInputs({ image: srcFile, song: audioPath, from: start, seconds, dir, mp3: modelId === "kling-avatar" }), video: undefined }
   : { ...cutInputs({ clip: srcFile, in: at, song: audioPath, from: start, seconds, dir, size }), image: undefined };
 info(`inputs: ${rel(cut.video ?? cut.image!)} (${srcName}${fromImage ? "" : ` from ${at} s`}) + ${rel(cut.audio)} (song from ${start} s), ${seconds} s`);
 
 // --- upload them to Replicate's file store, then run the model
-const mime: Record<string, string> = { ".mp4": "video/mp4", ".wav": "audio/wav", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+const mime: Record<string, string> = { ".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 const upload = async (file: string) => {
   const form = new FormData();
   form.append("content", new Blob([readFileSync(file)], { type: mime[extname(file).toLowerCase()] ?? "application/octet-stream" }), file.split(/[\\/]/).pop());
@@ -145,6 +150,9 @@ if (modelId === "sync") {
 } else if (modelId === "kling") {
   settings = size ? { scaled_to: `${size.w}x${size.h}` } : {};
   input = { video_url: await upload(cut.video!), audio_file: await upload(cut.audio) };
+} else if (modelId === "kling-avatar") {
+  settings = { mode: pro ? "pro" : "std" };
+  input = { image: await upload(cut.image!), audio: await upload(cut.audio), ...(prompt ? { prompt } : {}), ...settings };
 } else {
   settings = { fast_mode: !!flags.fast, ...(seed !== undefined ? { seed } : {}) };
   input = { image: await upload(cut.image!), audio: await upload(cut.audio), ...(prompt ? { prompt } : {}), ...settings };
@@ -165,7 +173,7 @@ while (!["succeeded", "failed", "canceled"].includes(pred.status)) {
 }
 const outputUrl = Array.isArray(pred.output) ? pred.output[0] : pred.output;
 if (pred.status !== "succeeded" || !outputUrl) fail(`${modelId} ${pred.status}: ${pred.error ?? "no output"} (prediction ${pred.id})`);
-recordCost({ slug, tool: "lipsync", model: model.replicate, units: seconds, ref: pred.id, override: budget.override });
+recordCost({ slug, tool: "lipsync", model: ledgerModel, units: seconds, ref: pred.id, override: budget.override });
 const dl = await fetch(outputUrl!);
 if (!dl.ok) fail(`downloading the result failed (${dl.status})`);
 const result = join(dir, "output.mp4");

@@ -78,28 +78,33 @@ export const configSchema = z.object({
       enabled: z.boolean().default(true),
       per_video_usd: z.number().min(0).default(15),
       per_month_usd: z.number().min(0).default(100),
-      // Estimated USD per unit (per second, image, GPU-second or character: see UNITS in scripts/lib/costs.ts).
+      // Estimated USD per unit (per second, image, GPU-second, character or output megapixel: see UNITS in scripts/lib/costs.ts).
       prices: z
         .record(z.string(), z.number().min(0))
         .default({
           "sync/lipsync-2-pro": 0.08,
           "kwaivgi/kling-lip-sync": 0.014,
           "bytedance/omni-human-1.5": 0.16,
+          "kwaivgi/kling-avatar-v2": 0.056,
+          "kwaivgi/kling-avatar-v2:pro": 0.112,
           "black-forest-labs/flux-3-image": 0.05,
           "qwen/qwen3-tts": 0.001,
           elevenlabs: 0,
+          "fal-ai/topaz/upscale/video": 0.01,
+          "fal-ai/seedvr/upscale/video": 0.001,
         }),
     })
     .prefault({}),
   lipsync: z
     .object({
       // Which lip-sync models npm run lipsync may use (and Claude considers), and the one it uses without --model.
-      default: z.enum(["sync", "kling", "omnihuman"]).default("sync"),
+      default: z.enum(["sync", "kling", "omnihuman", "kling-avatar"]).default("sync"),
       models: z
         .object({
           sync: z.boolean().default(true), // Sync Labs lipsync-2-pro: redraws a clip's mouth
           kling: z.boolean().default(false), // Kling Lip Sync: redraws a clip's mouth, 2-10 s
           omnihuman: z.boolean().default(false), // OmniHuman 1.5: a singing clip from one still, up to 30 s
+          "kling-avatar": z.boolean().default(false), // Kling Avatar 2.0: a singing clip from one still, 2-30 s, cheaper
         })
         .prefault({}),
     })
