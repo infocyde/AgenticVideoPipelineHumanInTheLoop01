@@ -15,7 +15,7 @@ below, and write what you decided into the run report.
 17:00 runs do recon only, and `daily-run.ps1` doesn't start this skill). When the user asks for it directly, run it
 anyway.
 
-Settings: `config.yaml` `auto_long_shorts:` (defaults: `min: 3`, `max: 3`, `min_free_gb: 25`, `max_agents: 3`,
+Settings: `config.yaml` `auto_long_shorts:` (defaults: `min: 3`, `max: 3`, `min_free_gb: 25`, `max_agents: 5`,
 `visibility: private`).
 
 ## 0. Preflight (stop the run on any failure, and say why in the run report)
@@ -68,7 +68,7 @@ Settings: `config.yaml` `auto_long_shorts:` (defaults: `min: 3`, `max: 3`, `min_
    are never made. Put every idea's rating and points in the run report, and log the made ones' in `notes.md`.
 5. Keep the best **up to `max`** of what passed the gate. If fewer than `min` survive, make only those (even zero)
    and say so: never pad the batch with weak or merely solid ideas.
-6. Slugs: `<YYYY-MM-DD>-<short-topic>`. Series and theme: `dispatch` theme; brand "ON MILITARY" for war, defense
+6. Slugs: `<YYYY-MM-DD>-<short-topic>`. Series and theme: theme by lane (`new-episode` section 2b, since 2026-11-27: script shape, theme, documents, explainer, custom sound and camera moves all apply here too; `dispatch` for geopolitics and general news); brand "ON MILITARY" for war, defense
    and security stories, "ON TECH WATCH" for tech and business, otherwise the series the report's "Fits" line names.
    Never a theme in `config.yaml` `upload.blocked_themes` (`car-comparisons`): those videos go to another channel and
    are never uploaded by Claude.

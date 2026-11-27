@@ -4,7 +4,7 @@ import { Backdrop, type BackdropVisual } from "../components/Backdrop";
 import { Headline } from "../components/Headline";
 import { WorldMap } from "../components/WorldMap";
 import { clamp, useEpisode } from "../context";
-import { allPins, type ResolvedText } from "../lib/resolve";
+import { allPins, moveOf, type ResolvedText } from "../lib/resolve";
 import { MAP_SLIDE, TEXT_SHRINK, toFrame, WIDTH } from "../lib/timing";
 
 /** Unnumbered text section (intro, summary, recap): 1–4 cue-cut visuals full-bleed, one block of text over them. */
@@ -28,7 +28,7 @@ export const TextSection: React.FC<{ t: ResolvedText }> = ({ t }) => {
   const tuckFrom = t.tuckAt !== undefined ? toFrame(t.tuckAt) - t.from : null;
   const tuck = tuckFrom === null ? 0 : interpolate(frame, [tuckFrom, tuckFrom + MAP_SLIDE + 4], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   const visuals: BackdropVisual[] = t.visuals.flatMap((v, i) =>
-    v.asset ? [{ name: v.name, asset: v.asset, note: v.note, grade: v.grade, panel: v.panel, from: i === 0 ? 0 : toFrame(v.at) - t.from }] : [],
+    v.asset ? [{ name: v.name, asset: v.asset, note: v.note, grade: v.grade, panel: v.panel, ...moveOf(v), from: i === 0 ? 0 : toFrame(v.at) - t.from }] : [],
   );
 
   // exitAt (or, in themes with textSectionAutoExit, the second visual's cue): the block fades out up and to the right.

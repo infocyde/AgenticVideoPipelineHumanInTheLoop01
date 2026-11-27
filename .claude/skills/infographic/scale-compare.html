@@ -1,0 +1,312 @@
+<!doctype html>
+<!--
+  Brief Kit infographic: scale comparison. Makes a huge ratio visible: a big value as an area or a field of dots, the
+  small value as a tiny highlighted block inside it, both counted up, then a zoom-in moment (a magnifier) so the small
+  one can be seen and read.
+  Copy to episodes/<slug>/infographics/<name>.html, edit the EXAMPLE DATA block, <title>, <meta name="sources"> and the
+  source line, then:
+    npm run infographic -- <slug> <name> [--size 1200x850 for long Shorts] [--seconds 12] [--still]
+  The credit (OWN WORK) is written for you.
+  Rules (infographic skill, "Scale comparison"):
+    - Both values, their wording and any ratio line come from the script or the fact-check log in notes.md (CLAUDE.md
+      rule 2), rounded the way the narration says them. Don't add a ratio the narration doesn't say.
+    - Honest to scale, always:
+        "area": each square's AREA is proportional to its value (side = sqrt(value)), never its side. During the
+                count-up the area grows with the number on screen, so every frame is to scale too. The small square can
+                be smaller than a pixel: it is still drawn to scale, and the magnifier shows it.
+        "dots": every dot is worth UNIT, the same for both values ("EACH DOT = 1,000" is shown), and both values must
+                be whole numbers of dots (the page warns if either is more than 2% off; pick a smaller UNIT or "area").
+                The highlighted block is drawn as part of the big field, so use dots when the small value is a part
+                of the big one (11,000 in orbit of 1,000,000 authorized); use area when they're separate things.
+    - The magnifier is a zoom, and says so ("ZOOM x9"): it never changes the proportions.
+    - Rule 9: the same scale and words whichever side the numbers belong to.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Authorized vs in orbit</title>
+<meta name="sources" content="EXAMPLE: replace with the fact-check's sources">
+<style>
+  :root { --u: 1px; }
+  .safe { position: absolute; left: calc(150 * var(--u)); right: calc(150 * var(--u)); top: calc(96 * var(--u)); bottom: calc(84 * var(--u)); display: flex; flex-direction: column; }
+  .kicker { font-family: var(--font-mono); font-weight: 700; font-size: var(--kicker); letter-spacing: calc(8 * var(--u)); text-transform: uppercase; color: var(--accent);
+            display: flex; align-items: center; gap: calc(18 * var(--u)); opacity: 0; }
+  .kicker::before { content: ""; width: calc(70 * var(--u)); height: calc(4 * var(--u)); background: var(--accent); flex: none; }
+  h1 { font-family: var(--font-display); font-size: var(--title); line-height: .95; margin: calc(12 * var(--u)) 0 calc(28 * var(--u)); text-transform: uppercase;
+       text-shadow: var(--text-shadow); opacity: 0; }
+  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--col); column-gap: var(--gap); }
+  .field { position: relative; min-width: 0; min-height: 0; opacity: 0; }
+  .field svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .text { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--statGap); min-width: 0; min-height: 0; }
+  .stat { opacity: 0; border-left: calc(6 * var(--u)) solid var(--k); padding-left: calc(22 * var(--u)); }
+  .stat .pre, .stat .l { font-family: var(--font-mono); font-weight: 700; font-size: var(--label); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; line-height: 1.15; }
+  .stat .pre { color: var(--dim); margin-bottom: calc(6 * var(--u)); }
+  .stat .l { color: var(--text); margin-top: calc(8 * var(--u)); }
+  .stat .v { font-family: var(--font-display); font-size: var(--value); line-height: .95; color: var(--k); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .note { font-family: var(--font-mono); font-weight: 700; font-size: var(--note); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; color: var(--dim); opacity: 0; }
+  .ratio { font-family: var(--font-body); font-weight: 800; font-size: var(--ratio); text-transform: uppercase; color: var(--text); line-height: 1.1; opacity: 0; }
+  .source { font-family: var(--font-mono); font-size: var(--source); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; color: var(--dim); margin-top: calc(18 * var(--u)); opacity: 0; }
+
+  .k-accent { --k: var(--accent); } .k-highlight { --k: var(--highlight); } .k-hostile { --k: var(--hostile); } .k-ally { --k: var(--ally); }
+  .bigShape { fill: var(--kb); fill-opacity: .28; stroke: var(--kb); vector-effect: non-scaling-stroke; } /* the lens magnifies the area, not the outline */
+  .smallShape { fill: var(--ks); }
+  .dot { fill: var(--kb); }
+  .dot.on { fill: var(--ks); }
+  .callout { fill: none; stroke: var(--ks); }
+  .lens { fill: var(--bg); }
+  .lensRing { fill: none; stroke: var(--ks); }
+  .connector { stroke: var(--ks); }
+  .zoomLabel { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; fill: var(--ks); paint-order: stroke; stroke: var(--bg); stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div class="safe">
+  <div class="kicker" id="kicker"></div>
+  <h1 id="title"></h1>
+  <div class="body">
+    <div class="field" id="field"><svg id="svg"></svg></div>
+    <div class="text" id="text">
+      <div class="stat" id="bigStat"><div class="pre"></div><div class="v"></div><div class="l"></div></div>
+      <div class="stat" id="smallStat"><div class="pre"></div><div class="v"></div><div class="l"></div></div>
+      <div class="ratio" id="ratio"></div>
+      <div class="note" id="note"></div>
+    </div>
+  </div>
+  <div class="source" id="source">Source: EXAMPLE, replace with the fact-check's sources</div>
+</div>
+
+<script>
+  // ==================== EXAMPLE DATA: replace with figures from the script / fact-check log ====================
+  const SCALE = {
+    kicker: "Scale",
+    title: "Today's fleet vs the filing",
+    mode: "dots",      // "dots" (each dot = UNIT; small is part of big) or "area" (areas proportional; any two values)
+    unit: 1000,        // dots mode: what one dot is worth (shown on screen)
+    ratio: "",         // optional line, only if the narration says it, e.g. "About 90 times today's fleet"
+  };
+  // value: the number drawn to scale. display: the text shown, exactly as narrated (counted up when it's a plain number).
+  const BIG = { value: 1000000, display: "1,000,000", pre: "Up to", label: "Authorized", kind: "highlight" };
+  const SMALL = { value: 11000, display: "~11,000", pre: "About", label: "In orbit today", kind: "accent" };
+  // ============================================================================================================
+
+  const BK = window.BK || { width: 1920, height: 1080, brand: "" };
+  const LS = BK.width < 1500; // long-Short card (1200x850, shown at 0.8x): labels >= 30px, key numbers >= 80px
+  const u = LS ? 1 : Math.min(BK.width / 1920, BK.height / 1080);
+  const SZ = LS
+    ? { kicker: 24, title: 80, source: 22, label: 30, value: 104, note: 26, ratio: 34, col: 500, gap: 36, statGap: 26, minValue: 80, minTitle: 66 }
+    : { kicker: 28 * u, title: 92 * u, source: 22 * u, label: 34 * u, value: 140 * u, note: 28 * u, ratio: 42 * u, col: 760 * u, gap: 60 * u, statGap: 40 * u, minValue: 80 * u, minTitle: 72 * u };
+  const root = document.documentElement.style;
+  root.setProperty("--u", `${u}px`);
+  for (const k of ["kicker", "title", "source", "label", "value", "note", "ratio", "col", "gap", "statGap"]) root.setProperty(`--${k}`, `${SZ[k]}px`);
+  if (LS) document.querySelector(".safe").style.cssText += "left:56px;right:56px;top:52px;bottom:40px;";
+  const $ = (id) => document.getElementById(id);
+  $("kicker").textContent = SCALE.kicker;
+  $("title").textContent = SCALE.title;
+  root.setProperty("--kb", `var(--${BIG.kind || "highlight"})`);
+  root.setProperty("--ks", `var(--${SMALL.kind || "accent"})`);
+  const stats = [[BIG, $("bigStat")], [SMALL, $("smallStat")]].map(([d, e]) => {
+    e.classList.add(`k-${d.kind}`);
+    e.querySelector(".pre").textContent = d.pre || "";
+    if (!d.pre) e.querySelector(".pre").remove();
+    e.querySelector(".l").textContent = d.label;
+    return { d, e, v: e.querySelector(".v") };
+  });
+  $("ratio").textContent = SCALE.ratio || "";
+  if (!SCALE.ratio) $("ratio").remove();
+
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+  const numParts = (v) => /^([~≈<>]?\s*)(\d[\d,]*)(\+?)$/.exec(v);
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const ease = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+  const easeIO = (t) => { t = clamp01(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+  // Checks, reported as page errors (npm run infographic prints them as warnings).
+  const problems = [];
+  if (!(BIG.value > SMALL.value && SMALL.value > 0)) problems.push("BIG.value must be larger than SMALL.value, and both above 0");
+  const DOTS = SCALE.mode === "dots";
+  const N = DOTS ? Math.round(BIG.value / SCALE.unit) : 0, n = DOTS ? Math.round(SMALL.value / SCALE.unit) : 0;
+  if (DOTS) {
+    for (const [d, k] of [[BIG, N], [SMALL, n]]) if (Math.abs(k * SCALE.unit - d.value) / d.value > 0.02) problems.push(`${fmt(d.value)} isn't a whole number of ${fmt(SCALE.unit)}-dots; use a smaller unit or mode "area"`);
+    if (N > 3000) problems.push(`${N} dots is too many to read; use a larger unit or mode "area"`);
+    if (n < 1) problems.push("the small value is under one dot; use a smaller unit or mode \"area\"");
+  }
+  if (problems.length) { console.warn(problems); queueMicrotask(() => { throw new Error(`scale-compare: ${problems.join("; ")}`); }); }
+  $("note").textContent = DOTS ? `Each dot = ${fmt(SCALE.unit)}` : "Areas to scale";
+
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = $("svg"), field = $("field");
+  const el = (tag, attrs = {}, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+
+  // ---- fit the number column (after the fonts load; layout sizes, not transformed rects) ----
+  const textCol = $("text");
+  const fitText = () => {
+    let title = SZ.title, value = SZ.value;
+    const set = () => { root.setProperty("--title", `${title}px`); root.setProperty("--value", `${value}px`); };
+    set();
+    stats.forEach(({ d, v }) => (v.textContent = d.display));
+    const fits = () => {
+      const wide = stats.some(({ v }) => v.scrollWidth > textCol.clientWidth - 30 * u);
+      const used = [...textCol.children].reduce((h, c) => h + c.offsetHeight, 0) + (textCol.children.length - 1) * parseFloat(getComputedStyle(textCol).rowGap || 0);
+      const src = $("source"), safe = document.querySelector(".safe");
+      return !wide && used <= textCol.clientHeight && src.offsetTop + src.offsetHeight <= safe.clientHeight;
+    };
+    for (let i = 0; i < 40 && !fits(); i++) {
+      if (value > SZ.minValue) value -= 4;
+      else if (title > SZ.minTitle) title -= 3;
+      else break;
+      set();
+    }
+  };
+
+  // ---- the field (built once the fonts are in: its size depends on the text column) ----
+  let F = null;
+  const build = () => {
+    svg.innerHTML = "";
+    const W = field.clientWidth, H = field.clientHeight;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    // The content sits inset by PAD so the callout around the small block (in the bottom-left corner) stays on the stage.
+    const PAD = 16 * u;
+    const content = el("g", { id: "content", transform: `translate(${PAD},${PAD})` });
+    const cw = W - 2 * PAD, ch = H - 2 * PAD;
+    let big = null, small = null, dots = [], focus, half, blockR, Sb = 0, used = W;
+    if (DOTS) {
+      // Largest cell that fits N dots in the box; dots fill row by row from the bottom left.
+      let best = { cell: 0 };
+      for (let cols = 1; cols <= N; cols++) {
+        const rows = Math.ceil(N / cols), cell = Math.min(cw / cols, ch / rows);
+        if (cell > best.cell) best = { cell, cols, rows };
+      }
+      const { cell, cols, rows } = best;
+      used = cols * cell + 2 * PAD;
+      const bw = Math.ceil(Math.sqrt(n)), bh = Math.ceil(n / bw); // the small block, at the bottom left
+      const on = new Set();
+      for (let i = 0; i < n; i++) on.add(`${i % bw},${Math.floor(i / bw)}`);
+      for (let i = 0; i < N; i++) {
+        const c = i % cols, r = Math.floor(i / cols);
+        const x = (c + 0.5) * cell, y = ch - (r + 0.5) * cell;
+        const isOn = on.has(`${c},${r}`);
+        dots.push({ e: el("circle", { class: "dot", cx: x, cy: y, r: 0 }, content), order: c + r, isOn, rr: cell * 0.36 });
+      }
+      dots.sort((a, b) => a.order - b.order); // reveal as a diagonal wave from the corner
+      dots.forEach((d, i) => (d.i = i));
+      focus = [(bw * cell) / 2, ch - (bh * cell) / 2];
+      half = [(bw * cell) / 2, (bh * cell) / 2];
+      blockR = Math.max(...half);
+    } else {
+      Sb = Math.min(cw, ch); // big square side; area = value, so the small side = Sb * sqrt(small / big)
+      used = Sb + 2 * PAD;
+      big = el("rect", { class: "bigShape", x: 0, "stroke-width": 3 * u }, content);
+      small = el("rect", { class: "smallShape", x: 0 }, content);
+      const Ss = Sb * Math.sqrt(SMALL.value / BIG.value);
+      focus = [Ss / 2, Sb - Ss / 2];
+      half = [Ss / 2, Ss / 2];
+      blockR = Ss / 2;
+    }
+    // Magnifier: a circle in the top right that shows the corner around the small block, Z times larger.
+    const R = Math.min(W, H) * (LS ? 0.3 : 0.28);
+    const lensC = DOTS ? [W - R - 6 * u, R + 6 * u] : [PAD + Sb - R - 18 * u, PAD + R + 18 * u];
+    const Z = Math.max(2, (R * 0.5) / Math.max(blockR, 1e-6));
+    // Callout: a frame around the small block (at least 24px across, so a sub-pixel block is still marked).
+    const hw = Math.max(half[0] + 8 * u, 12 * u), hh = Math.max(half[1] + 8 * u, 12 * u);
+    const callout = el("rect", { class: "callout", "stroke-width": 3 * u, x: PAD + focus[0] - hw, y: PAD + focus[1] - hh, width: 2 * hw, height: 2 * hh, rx: 6 * u, opacity: 0 });
+    // The lens looks a little up and to the right of the block, so it shows the block in its corner of the big field.
+    const look = [PAD + focus[0] + (0.3 * R) / Z, PAD + focus[1] - (0.3 * R) / Z];
+    const connector = el("line", { class: "connector", "stroke-width": 3 * u, opacity: 0 });
+    const lensG = el("g", { opacity: 0 });
+    const clip = el("clipPath", { id: "lensClip" }, el("defs", {}, lensG));
+    const clipC = el("circle", {}, clip);
+    const lensBg = el("circle", { class: "lens" }, lensG);
+    const zoomed = el("g", { "clip-path": "url(#lensClip)" }, lensG);
+    const use = el("use", { href: "#content" }, zoomed);
+    const lensRing = el("circle", { class: "lensRing", "stroke-width": 4 * u }, lensG);
+    const zoomLabel = el("text", { class: "zoomLabel", "font-size": LS ? 26 : 28 * u, "stroke-width": 6 * u, "text-anchor": "middle" }, lensG);
+    zoomLabel.textContent = `Zoom ×${Z >= 10 ? fmt(Z) : Z.toFixed(1).replace(/\.0$/, "")}`;
+    F = { W, H, used, PAD, big, small, Sb, dots, focus: [PAD + focus[0], PAD + focus[1]], look, hw, hh, blockR, R, lensC, Z, callout, connector, lensG, clipC, lensBg, use, lensRing, zoomLabel };
+  };
+
+  // ---- timeline (ms) ----
+  const T_BIG = 700, BIG_T = 1900, T_SMALL = T_BIG + BIG_T + 200, SMALL_T = 700, T_ZOOM = T_SMALL + SMALL_T + 200, ZOOM_T = 1300;
+  const END = T_ZOOM + ZOOM_T + 700;
+  const style = document.createElement("style");
+  style.textContent = `@keyframes bkHold { from { outline-color: transparent; } to { outline-color: transparent; } } .safe { animation: bkHold ${END}ms linear both; }`;
+  document.head.appendChild(style);
+  const rise = (e, k, px = 30) => { e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * px * u}px)`; };
+  const count = (d, k) => { const m = numParts(d.display); return m && k < 1 ? `${m[1]}${fmt(k * Number(m[2].replace(/,/g, "")))}${m[3]}` : d.display; };
+
+  // Rebuild whenever the theme's fonts change the text metrics (document.fonts.status can read "loaded" before the
+  // stylesheet has asked for the fonts, so a probe in each font is the reliable signal).
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;font-size:40px;";
+  probe.innerHTML = ["--font-display", "--font-mono", "--font-body"].map((f) => `<span style="font-family:var(${f});font-weight:700">1,000,000 IN ORBIT</span>`).join("");
+  document.body.appendChild(probe);
+  const fontKey = () => [...probe.children].map((s) => s.offsetWidth).join(",");
+  let builtKey = null;
+
+  // Called by the renderer for every frame (ms since start). Draw purely from `ms`: no timers, no rAF.
+  window.bkSeek = (ms) => {
+    if (fontKey() !== builtKey) {
+      builtKey = fontKey();
+      const body = document.querySelector(".body");
+      body.style.gridTemplateColumns = body.style.justifyContent = "";
+      fitText(); build();
+      // Then shrink both columns to what they use and centre the pair, so the graphic doesn't hug one side.
+      const textW = Math.ceil(Math.max(...[...textCol.children].map((c) => c.offsetWidth))) + 10 * u;
+      body.style.gridTemplateColumns = `${Math.ceil(F.used)}px ${Math.min(textW, textCol.clientWidth)}px`;
+      body.style.justifyContent = "center";
+      build();
+    }
+    rise($("kicker"), ease(ms / 500));
+    rise($("title"), ease((ms - 120) / 600), 40);
+    field.style.opacity = ease((ms - 300) / 500);
+    const kB = easeIO((ms - T_BIG) / BIG_T), kS = ease((ms - T_SMALL) / SMALL_T), kZ = easeIO((ms - T_ZOOM) / ZOOM_T);
+    rise(stats[0].e, ease((ms - T_BIG + 300) / 500));
+    rise(stats[1].e, ease((ms - T_SMALL) / 500));
+    stats[0].v.textContent = count(BIG, kB);
+    stats[1].v.textContent = count(SMALL, kS);
+    if ($("ratio")) rise($("ratio"), ease((ms - T_ZOOM - ZOOM_T) / 500));
+    $("note").style.opacity = ease((ms - T_BIG) / 500);
+    $("source").style.opacity = ease((ms - END + 500) / 500);
+
+    if (DOTS) {
+      // Dots appear with the count (k of N on screen = k of the value), then the small block lights up.
+      const shown = kB * N;
+      for (const d of F.dots) {
+        const a = clamp01(shown - d.i);
+        d.e.setAttribute("r", d.rr * a);
+        d.e.classList.toggle("on", d.isOn && kS > 0);
+        d.e.style.opacity = d.isOn && kS > 0 ? 1 : 0.55;
+      }
+    } else {
+      // Area grows with the count: side = Sb * sqrt(shown / big), so every frame is to scale.
+      const sb = F.Sb * Math.sqrt(kB), ss = F.Sb * Math.sqrt((SMALL.value / BIG.value) * kS);
+      F.big.setAttribute("y", F.Sb - sb); F.big.setAttribute("width", sb); F.big.setAttribute("height", sb);
+      F.small.setAttribute("y", F.Sb - ss); F.small.setAttribute("width", ss); F.small.setAttribute("height", ss);
+    }
+    F.callout.setAttribute("opacity", kS);
+
+    // The zoom: the lens grows out of the small block and travels to its spot while the magnification climbs to Z.
+    const [fx, fy] = F.focus, [lx, ly] = F.lensC;
+    const cx = fx + (lx - fx) * kZ, cy = fy + (ly - fy) * kZ, r = F.R * Math.max(0.001, kZ), z = Math.pow(F.Z, kZ);
+    const vx = fx + (F.look[0] - fx) * kZ, vy = fy + (F.look[1] - fy) * kZ; // where the lens looks
+    F.lensG.setAttribute("opacity", kZ > 0 ? 1 : 0);
+    for (const c of [F.clipC, F.lensBg, F.lensRing]) { c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", r); }
+    F.use.setAttribute("transform", `translate(${cx},${cy}) scale(${z}) translate(${-vx},${-vy})`);
+    F.zoomLabel.setAttribute("x", cx); F.zoomLabel.setAttribute("y", cy + r + (LS ? 34 : 38 * u));
+    F.zoomLabel.style.opacity = ease((ms - T_ZOOM - ZOOM_T + 200) / 400);
+    // Connector from the callout ring to the lens edge.
+    const dx = cx - fx, dy = cy - fy, dl = Math.hypot(dx, dy) || 1, cr = Math.min(F.hw / Math.abs(dx / dl || 1e-9), F.hh / Math.abs(dy / dl || 1e-9)); // leave from the frame's edge
+    if (dl > cr + r) {
+      F.connector.setAttribute("x1", fx + (dx / dl) * cr); F.connector.setAttribute("y1", fy + (dy / dl) * cr);
+      F.connector.setAttribute("x2", cx - (dx / dl) * r); F.connector.setAttribute("y2", cy - (dy / dl) * r);
+    }
+    F.connector.setAttribute("opacity", kZ > 0.3 ? ease((kZ - 0.3) / 0.7) : 0);
+  };
+  window.bkSeek(1e9); // finished state when the file is opened in a normal browser
+</script>
+</body>
+</html>

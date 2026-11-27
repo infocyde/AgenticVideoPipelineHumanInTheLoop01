@@ -39,6 +39,17 @@
             "asked-claude"
           ]
         },
+        "tint": {
+          "description": "Re-colours the theme's accent family for the story's lane, keeping its layout and type: 'military' (amber and olive), 'space' (cyan and deep blue), 'cyber' (green), 'ai' (violet), 'danger' (red and amber). Light themes get darker shades. Infographics made after it's set use it too (npm run infographic). Default: the theme's own colours",
+          "type": "string",
+          "enum": [
+            "military",
+            "space",
+            "cyber",
+            "ai",
+            "danger"
+          ]
+        },
         "format": {
           "default": "countdown",
           "description": "'short': a YouTube Short (vertical, aspect 9:16) made from a parent episode by `npm run short`",
@@ -410,6 +421,64 @@
                         "panel": {
                           "description": "Overlay layouts: true shows this visual ungraded in a framed panel beside the text instead of full-bleed; false forces full-bleed. Default: infographics and explainers (npm run infographic) get a panel, everything else is full-bleed",
                           "type": "boolean"
+                        },
+                        "motion": {
+                          "description": "Camera move over this visual's whole slot: zoom-in, zoom-out, push-in (fast), pull-out (fast), pan-left, pan-right, tilt-up, tilt-down, roll, shake, whip-left, whip-right, rack-focus. Without it, photos and footage get the kit's slow drift. Not applied to infographics in a framed panel. A move crops the picture: check any face stays whole at the end of the move (a still at the next cue)",
+                          "type": "string",
+                          "enum": [
+                            "zoom-in",
+                            "zoom-out",
+                            "push-in",
+                            "pull-out",
+                            "pan-left",
+                            "pan-right",
+                            "tilt-up",
+                            "tilt-down",
+                            "roll",
+                            "shake",
+                            "whip-left",
+                            "whip-right",
+                            "rack-focus"
+                          ]
+                        },
+                        "focus": {
+                          "description": "Point a zoom heads for, as [x, y] fractions of the picture (0,0 is top left), e.g. a face at [0.6, 0.3]. Needs `motion`",
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "crop": {
+                          "description": "Tightens the framing: 1.5 shows a part of the picture 1.5x closer, around `focus`, so a reused still reads as a new shot. Needs `motion`",
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 2.5
+                        },
+                        "transition": {
+                          "description": "How this visual arrives after the one before it: glitch (the kit's default), a hard cut, or a white flash. Ignored on a segment's first visual",
+                          "type": "string",
+                          "enum": [
+                            "glitch",
+                            "cut",
+                            "flash"
+                          ]
+                        },
+                        "label": {
+                          "description": "Long Shorts, layout 'split': short tag under this visual's card, e.g. 'TYPE 25 GLIDER' (≤ 24 chars). Ignored elsewhere",
+                          "type": "string",
+                          "minLength": 1
                         }
                       },
                       "required": [
@@ -546,6 +615,94 @@
                       "bottom",
                       "none"
                     ]
+                  },
+                  "layout": {
+                    "description": "Long Shorts: how this chapter is laid out. 'card' (default): headline above a framed media card, stat under it. 'photo': one visual large, edge to edge (photos fill the tall frame and crop at the sides, aimed with the visual's `focus`; graphics show whole), the chapter line above and the headline, then each stat, in a band below it. 'split': the first two visuals whole in two cards (stacked, or side by side when both are tall), each with its `label`, for versus beats; a stat replaces the headline. 'quote': the first visual (the speaker's photo, face whole) in a card, then `quote.text` large on its cue with `quote.by` under it; stats are not shown. 'document': the card layout for a document screenshot (npm run shot), with `highlight` sweeping over one region of the first visual on its cue",
+                    "type": "string",
+                    "enum": [
+                      "card",
+                      "photo",
+                      "split",
+                      "quote",
+                      "document"
+                    ]
+                  },
+                  "quote": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The quote as said or written, without quote marks (≤ 140 chars); sourced (in notes.md and `sources`), adversary quotes attributed (rules 9 and 10)"
+                      },
+                      "by": {
+                        "description": "Attribution line, e.g. 'MARIA ZAKHAROVA, RUSSIAN FOREIGN MINISTRY SPOKESWOMAN' (≤ 64 chars). `npm run check` errors without it",
+                        "type": "string"
+                      },
+                      "cue": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Spoken phrase the quote appears on, inside the chapter"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "cue"
+                    ],
+                    "description": "Long Shorts, layout 'quote': the pull quote and who said it"
+                  },
+                  "highlight": {
+                    "type": "object",
+                    "properties": {
+                      "box": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "description": "The region to highlight as [x, y, w, h] fractions of the image (0,0 is top left), e.g. one line of a press release at [0.33, 0.13, 0.5, 0.07]"
+                      },
+                      "cue": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Spoken phrase the highlight sweeps on, inside the chapter"
+                      },
+                      "caption": {
+                        "description": "Short line under the document card from the cue on, e.g. 'DOJ PRESS RELEASE, NOV 24' (≤ 60 chars)",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "zoom": {
+                        "description": "true: on the cue the picture also zooms toward the region (up to 1.8x, never past the picture's edges) so small print reads on a phone, then the bar sweeps",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "box",
+                      "cue"
+                    ],
+                    "description": "Long Shorts, layout 'document': a highlighter bar that sweeps over one region of the chapter's first visual (a document screenshot) on a cue, dimming the rest"
                   }
                 },
                 "required": [
@@ -609,6 +766,64 @@
                         "panel": {
                           "description": "Overlay layouts: true shows this visual ungraded in a framed panel beside the text instead of full-bleed; false forces full-bleed. Default: infographics and explainers (npm run infographic) get a panel, everything else is full-bleed",
                           "type": "boolean"
+                        },
+                        "motion": {
+                          "description": "Camera move over this visual's whole slot: zoom-in, zoom-out, push-in (fast), pull-out (fast), pan-left, pan-right, tilt-up, tilt-down, roll, shake, whip-left, whip-right, rack-focus. Without it, photos and footage get the kit's slow drift. Not applied to infographics in a framed panel. A move crops the picture: check any face stays whole at the end of the move (a still at the next cue)",
+                          "type": "string",
+                          "enum": [
+                            "zoom-in",
+                            "zoom-out",
+                            "push-in",
+                            "pull-out",
+                            "pan-left",
+                            "pan-right",
+                            "tilt-up",
+                            "tilt-down",
+                            "roll",
+                            "shake",
+                            "whip-left",
+                            "whip-right",
+                            "rack-focus"
+                          ]
+                        },
+                        "focus": {
+                          "description": "Point a zoom heads for, as [x, y] fractions of the picture (0,0 is top left), e.g. a face at [0.6, 0.3]. Needs `motion`",
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "crop": {
+                          "description": "Tightens the framing: 1.5 shows a part of the picture 1.5x closer, around `focus`, so a reused still reads as a new shot. Needs `motion`",
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 2.5
+                        },
+                        "transition": {
+                          "description": "How this visual arrives after the one before it: glitch (the kit's default), a hard cut, or a white flash. Ignored on a segment's first visual",
+                          "type": "string",
+                          "enum": [
+                            "glitch",
+                            "cut",
+                            "flash"
+                          ]
+                        },
+                        "label": {
+                          "description": "Long Shorts, layout 'split': short tag under this visual's card, e.g. 'TYPE 25 GLIDER' (≤ 24 chars). Ignored elsewhere",
+                          "type": "string",
+                          "minLength": 1
                         }
                       },
                       "required": [
@@ -617,12 +832,94 @@
                     }
                   },
                   "layout": {
-                    "description": "frontier: 'full' shows the visual large across the frame (a summary board, a big chart) with just the label; default 'window'",
+                    "description": "frontier: 'full' shows the visual large across the frame (a summary board, a big chart) with just the label; default 'window'. Long Shorts: how this chapter is laid out. 'card' (default): headline above a framed media card, stat under it. 'photo': one visual large, edge to edge (photos fill the tall frame and crop at the sides, aimed with the visual's `focus`; graphics show whole), the chapter line above and the heading in a band below it. 'split': the first two visuals whole in two cards (stacked, or side by side when both are tall), each with its `label`, for versus beats. 'quote': the first visual (the speaker's photo, face whole) in a card, then `quote.text` large on its cue with `quote.by` under it; stats are not shown. 'document': the card layout for a document screenshot (npm run shot), with `highlight` sweeping over one region of the first visual on its cue. In these long-Short layouts the heading takes the headline's place and `body` is only shown by 'card' and 'document'",
                     "type": "string",
                     "enum": [
                       "window",
-                      "full"
+                      "full",
+                      "card",
+                      "photo",
+                      "split",
+                      "quote",
+                      "document"
                     ]
+                  },
+                  "quote": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The quote as said or written, without quote marks (≤ 140 chars); sourced (in notes.md and `sources`), adversary quotes attributed (rules 9 and 10)"
+                      },
+                      "by": {
+                        "description": "Attribution line, e.g. 'MARIA ZAKHAROVA, RUSSIAN FOREIGN MINISTRY SPOKESWOMAN' (≤ 64 chars). `npm run check` errors without it",
+                        "type": "string"
+                      },
+                      "cue": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Spoken phrase the quote appears on, inside the chapter"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "cue"
+                    ],
+                    "description": "Long Shorts, layout 'quote': the pull quote and who said it"
+                  },
+                  "highlight": {
+                    "type": "object",
+                    "properties": {
+                      "box": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "description": "The region to highlight as [x, y, w, h] fractions of the image (0,0 is top left), e.g. one line of a press release at [0.33, 0.13, 0.5, 0.07]"
+                      },
+                      "cue": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Spoken phrase the highlight sweeps on, inside the chapter"
+                      },
+                      "caption": {
+                        "description": "Short line under the document card from the cue on, e.g. 'DOJ PRESS RELEASE, NOV 24' (≤ 60 chars)",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "zoom": {
+                        "description": "true: on the cue the picture also zooms toward the region (up to 1.8x, never past the picture's edges) so small print reads on a phone, then the bar sweeps",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "box",
+                      "cue"
+                    ],
+                    "description": "Long Shorts, layout 'document': a highlighter bar that sweeps over one region of the chapter's first visual (a document screenshot) on a cue, dimming the rest"
                   },
                   "captions": {
                     "description": "false hides the word-by-word captions for this section",
@@ -768,6 +1065,33 @@
             "cue",
             "lines"
           ]
+        },
+        "captions": {
+          "description": "Caption look and keyword colours for the whole video (a segment's own `captions: false` still hides them there). Default: the classic look, no keywords",
+          "type": "object",
+          "properties": {
+            "style": {
+              "description": "The caption look: 'classic' (default; words appear as spoken, the current one in the highlight colour), 'pop' (each word bounces in, the current one on an accent block, a little larger), 'line' (the whole phrase shows at once in sentence case, words not yet spoken dimmed, the current one underlined). The frontier and asked-claude themes keep their own captions",
+              "type": "string",
+              "enum": [
+                "classic",
+                "pop",
+                "line"
+              ]
+            },
+            "numbers": {
+              "description": "true draws every spoken number ('ten billion', 'twenty twenty-eight', '2028') in the accent colour",
+              "type": "boolean"
+            },
+            "keywords": {
+              "description": "Names and words drawn in the accent colour wherever they're spoken, e.g. ['Tsahkna', 'GRU', 'East Shield'] (matched like a cue; the last word may be a prefix). Keep it to the few that matter",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         },
         "ticker": {
           "type": "object",

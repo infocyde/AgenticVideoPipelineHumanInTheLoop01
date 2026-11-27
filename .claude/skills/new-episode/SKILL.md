@@ -79,6 +79,85 @@ Optionally run `npm run align -- <slug> --estimate` and draft `episode.json` aga
 
 **Shorts:** if `config.yaml` has `shorts.enabled: true` (or the user asks for Shorts), write the Short scripts now too (section 8), so the user approves and records everything in one go.
 
+### 2b. Make each video its own (every episode, Short and long Short)
+
+The user's rule, 2026-11-27. Before it, 62 of 63 long Shorts used `dispatch`, and most opened their second line with "These are the four things to know…". The channel shouldn't look stamped from one template, to viewers or to YouTube's inauthentic-content (repetitious-content) review. The open list is in `TODO-visual-variety.md`.
+
+1. **Look at the last five videos of the same kind first.** Their second line (shape) and theme:
+   ```
+   python -c "import json,glob,os;fs=sorted(glob.glob('episodes/*/episode.json'),key=os.path.getmtime)[-12:];[print(os.path.basename(os.path.dirname(f)),'|',json.load(open(f,encoding='utf-8')).get('theme'),'|',(open(os.path.dirname(f)+'/voiceover.txt',encoding='utf-8').read().split('\n\n')+['',''])[1][:70]) for f in fs]"
+   ```
+2. **Script shape.** Pick the shape that fits the story, not the one used last. Don't reuse the shape, title-line wording or closing line of either of the last two videos of that kind. Shapes:
+   - **things to know** ("Here's what we know about…"; vary the wording, not always "These are the N things to know")
+   - **myth vs fact**, for debunks ("Three claims went viral. Here's what holds up.")
+   - **a countdown of numbers**, each chapter built on one figure
+   - **a timeline told in order** ("It started in March…")
+   - **one big question** asked up front and answered in the last chapter
+   - **what they said vs what the document says**, when a primary document exists
+
+   Vary the chapter count (2–6) to fit the story. Rotate the CTA ("Subscribe for more." / "Follow for the next one." / "Subscribe so you catch the update."). The kit's markers, cue rules and ear rules still apply.
+3. **Theme by lane.** Choose the theme from the story's lane, and don't use one theme for three long Shorts in a row:
+
+   | Lane | Theme |
+   |---|---|
+   | military, weapons, defense deals | `military` |
+   | cyber, hacks, spies, surveillance | `threat-brief` or `blackout` |
+   | AI, chips, space, tech | `frontier` (its own Short design) |
+   | AI companions, night-life, sex tech | `after-dark` |
+   | explainers, consumer tech, calm topics | `clean-light` |
+   | geopolitics and general news | `dispatch` |
+
+   All of these render in the long-Short layout (tested 2026-11-27 on 2026-11-24-estonia-border). Frontier uses its own glass-window Short scenes instead. Every theme's grade differs, so check a few stills for dim footage (memory: light-theme treatment).
+4. **Show the documents.** When the story rests on a primary document whose page is PD or CC (a US federal order or release, a court filing on a .gov site, a Wikipedia infobox), screenshot the key part with `npm run shot -- <slug> <name> --url <url> --selector "<css>" --license PD` and show it on the beat that cites it. Commercial news pages stay out (rule 3).
+5. **One illustrated explainer** (the **explainer** skill) per long Short that has a "how it works" beat (how a glider flies, why heat is the problem in orbit). Build it straight through, with no storyboard approval.
+6. **One sound of its own** per video. Make one `npm run sfx -- <slug> <name> --sound … | --recipe` that fits the subject (a radar ping, a data chirp, a launch rumble) and use it in `audio.sfxExtra` on a key cue. No scratchy glitch sounds (memory).
+7. **Camera moves and transitions** (`episode.json` visuals, since 2026-11-27). Any visual can take a `motion`:
+   - **Moves:** `zoom-in`, `zoom-out`, `push-in`, `pull-out`, `pan-left`, `pan-right`, `tilt-up`, `tilt-down`, `roll`, `shake`, `whip-left`, `whip-right`, `rack-focus`.
+   - **Optional `focus`** `[x, y]`: the point a zoom heads for, e.g. a face.
+   - **Optional `crop`:** 1–2.5, for a reused still.
+   - **`transition`:** `glitch` (the default on full-bleed layouts), `cut` or `flash`.
+
+   A move replaces the slow drift. It's ignored on an infographic in a panel or card, and in long Shorts it plays inside the card. Rules:
+   - Mix two or three different moves per chapter, and don't put the same move on every visual.
+   - Use `push-in` with `focus` on a face for a named person, a slow pan on a landscape, `shake` only for blasts or launches, and `flash` for a reveal.
+   - **Faces:** a move crops the picture. Render a still near the end of every move on a person (the next cue minus a few frames) and confirm the whole face shows (the face rule). Zoom toward the face (`focus`), never away from it.
+8. **The headline check, on debunk stories.** When the fact-check corrected a viral premise, show the channel's signature card, "WHAT THE HEADLINES GOT WRONG" (the infographic skill, "Signature: the headline check"), on the chapter that walks through the corrections. It's the one element meant to look the same every time. A spoken line that introduces it ("Here's what the headlines got wrong.") helps viewers learn it. For a long Short in the myth-vs-fact shape, it can be the closing chapter.
+9. **Charts that aren't bars.** When a chapter's point is a place, a distance, something in orbit or a huge ratio, use one of the infographic skill's newer templates instead of another bar, timeline or versus card (render with `--size 1200x850` for long Shorts):
+   - **Range map** (`range-map.html`): real country outlines with range rings drawn to scale ("1,000+ KM" from a launch site) and/or an animated route between two places.
+   - **Globe** (`globe.html`): an orthographic globe that turns to a place, with orbit shells of moving satellite dots for space stories.
+   - **Scale comparison** (`scale-compare.html`): a huge ratio made visible ("up to 1,000,000 authorized" vs "about 11,000 in orbit"), areas or dots to scale with a zoom-in on the small one.
+
+   Not the same chart type on two chapters in a row. Their numbers follow rule 2 like every infographic.
+10. **Flyovers (Blender, Grok Imagine) for a scene no photo or licensed clip exists of** (terrain around a base, a
+    region's mountains, satellites in orbit), at most `config.yaml` `flyovers.max_per_video` (2) per video, on the
+    beat that describes the place. Licensed footage of the real place always comes first.
+    - **Check first, every time:** `npm run flyover-check`. It reads the switches (`flyovers.blender.enabled`,
+      `flyovers.grok_imagine.enabled`) and checks Blender runs and the blender-previz skill is installed. Exit 1 means
+      no tool is available: skip flyovers and log why. For Grok, also open `grok.com/imagine` in the user's browser and
+      check it shows the prompt box, not a sign-in page, before generating; if it doesn't, use Blender only and tell the
+      user.
+    - **Blender flyby** (the **blender-previz** skill, landscape mode): scene in `episodes/<slug>/work/previz/<name>/`,
+      the low-poly EEVEE version first (`examples/forest-flyby-lowpoly`, minutes, not hours), 1280x720 or 1920x1080,
+      6–10 s. Copy the MP4 to `public/episodes/<slug>/clips/<name>.mp4`, credit it `OWN WORK` (Poly Haven assets from
+      `legend.md` in the notes), and give the visual `"note": "3D ILLUSTRATION · NOT REAL FOOTAGE"`. A made-up
+      landscape never claims to be the real place's terrain: the narration and note keep it illustrative.
+    - **Grok clip** (the **grok-imagine** skill): turn the Blender `first.beauty.png` into a finished still with the
+      grok-imagine-image skill (the edit prompt in blender-previz, "Handing off"), then make the clip from it (Speed,
+      480p/720p). `npm run grok -- <slug> import`, credited `AI-GENERATED`, `"note": "AI-GENERATED FOOTAGE"`. Same
+      content rules as AI stills: no real identifiable people, no fake record of a specific event (no "the missile
+      launch at Kamifurano"), never a copy of a specific photo.
+    - Log the flyover-check result, the scene and what each flyover shows in `notes.md` under "Variety".
+11. **Chapter layouts (long Shorts, since 2026-11-27).** Not every chapter should be the headline-over-card layout. Set `"layout"` on a segment or text section, and use two or three different ones per long Short:
+   - **`photo`** for a strong picture or a named person: the visual large and edge to edge, the chapter line above it, the headline and then each stat in a band below it. Photos fill the frame and crop at the sides, so aim the crop with the visual's `focus` (`[x, y]`, no `motion` needed) and check a still for the face rule. Graphics show whole.
+   - **`split`** for a versus beat (two weapons, before and after, two leaders): the first two visuals whole in two cards (stacked, or side by side when both are portrait), each with a short `"label"` on the visual (≤ 24 chars, e.g. "TYPE 25 GLIDER"). The second card comes in on its cue, or with the first when it has no cue. A stat takes the headline's place.
+   - **`quote`** for a named person's own words: `"quote": { "text": "…", "by": "MARIA ZAKHAROVA, RUSSIAN FOREIGN MINISTRY SPOKESWOMAN", "cue": "<phrase>" }`, with their photo (face whole) as the first visual. Text ≤ 140 chars, without quote marks, the exact words from a source logged in `notes.md`. `by` is required. Adversary quotes follow rules 9 and 10 (attributed, after the US position, never as the "other side"). Stats aren't shown.
+   - **`document`** for a document screenshot (item 4): the card layout plus `"highlight": { "box": [x, y, w, h], "cue": "<phrase>", "caption": "DOJ PRESS RELEASE · NOV 24", "zoom": true }`. `box` is the line to highlight as fractions of the image. On the cue the rest of the page dims and an accent bar sweeps over the line. `zoom` first zooms toward it (up to 1.8×) so small print reads on a phone. The caption (≤ 60 chars) goes under the card. Find the box by opening the screenshot and measuring the line's pixels ÷ the image size.
+
+   No layout keeps the default card. Text sections in `photo`, `split` or `quote` show only their heading, not the body. Check a still of every non-card chapter.
+12. **Tint per lane (since 2026-11-27).** `"tint"` at the top of `episode.json` re-colours the theme's accents for the story's lane and keeps its layout and type: `military` (amber and olive), `space` (cyan and deep blue), `cyber` (green), `ai` (violet), `danger` (red and amber). Use it when a lane's theme from item 3 doesn't fit (a military story told in `dispatch`, a space story outside `frontier`), or to tell two `dispatch` videos in a row apart. Don't tint a theme into its own colours (`military` on `military`). Set it **before** making the infographics: `npm run infographic` reads it (`--tint <lane>` or `--tint none` overrides), so graphics made earlier keep the old colours and need re-rendering. Shorts made with `npm run short` inherit the parent's tint unless `--theme` changes the theme. Light themes get darker shades automatically. Check a still with the stat and the chapter rail showing.
+13. **Caption style (since 2026-11-27).** Rotate `"captions": { "style": … }` so neighbouring videos don't caption alike: `classic` (the default), `pop` (each word bounces in, the current one on an accent block; punchy, for fast hooks and Shorts) or `line` (the whole phrase at once in sentence case, the current word underlined; calmer, for explainers and long reads). Don't use the style of the last video of the same kind. Add `"numbers": true` when the story turns on figures, and `"keywords"` for the two to five names or terms viewers should remember (the main people, the weapon, the program), spelled as in `voiceover.txt`; `check` warns about any that are never spoken. Check a still in the hook and one on a keyword. Frontier and asked-claude keep their own captions.
+14. Log what you chose under "Variety" in `notes.md`: shape, theme and tint, document shots, explainer, sound, moves, headline check, chart types, chapter layouts, caption style.
+
 **Stop.** Give the user the script (and any Short scripts) and wait for approval. Then read `config.yaml`:
 
 - **`voice.enabled: true`:** voice it yourself: `npm run voice -- <slug>`. It writes `public/episodes/<slug>/voiceover.mp3` with the configured engine and voice, then runs align (step 3). Don't wait for an MP3. If it fails because the reference clip (`voices/narrator.wav`) is missing, tell the user (`voices/README.md` explains how to record one), or offer `--engine kokoro` for now. With `voice.engine: elevenlabs`, or when the user asks for ElevenLabs or one of their ElevenLabs voices (e.g. `hacker_01`), follow the **elevenlabs** skill (`--engine elevenlabs` for a one-off).
@@ -143,7 +222,7 @@ Run `npm run check -- <slug>`. Asset and license errors are expected at this poi
 
 List the visuals `episode.json` needs and what each should show. Then dispatch **parallel subagents** with the prompts in [asset-prompts.md](asset-prompts.md):
 
-- **A. Clips and images** (always), split across 2–3 agents if there are more than ~8 shots: never more than three, and no two on the same shot (CLAUDE.md, "Agents").
+- **A. Clips and images** (always), split across 2–5 agents if there are more than ~8 shots: never more than five (since 2026-11-27), and no two on the same shot (CLAUDE.md, "Agents").
 - **B. Sound effects and music** only when `check` reports a sound missing from `public/library/`, or the user asks for a new bed (with `music_gen.enabled: true` the bed is composed in step 3b instead of sourced). For a one-off effect the library lacks (a sonar ping, a heavier stamp, a radio blip), synthesizing it with `npm run sfx -- <slug> <name> --sound … | --recipe` is usually faster than sourcing it, and it needs no license check (`OWN WORK`).
 
 When `youtube.search_youtube` is on, Creative Commons YouTube clips are another source, pulled only with `npm run youtube -- <slug> clip` (the **youtube** skill); the kit tags them on screen. A federal agency channel's own footage is PD with a stated basis. Never as the thumbnail.
@@ -239,7 +318,7 @@ A long Short is a Short with `"long": true`: vertical, **1:00 to 2:30** (`config
   python -c "import json,re,glob;f=sorted(glob.glob('analytics/vidanalysis/*.json'))[-1];d=json.load(open(f,encoding='utf-8'));n=lambda v:(lambda m:float(m[1])*{'k':1e3,'m':1e6}.get(m[2].lower(),1) if m else 0)(re.match(r'([\d.]+)\s*([KkMm]?)',str(v).replace(',','')));s=[x for x in d['shorts'] if x.get('visibility','').lower().startswith('pub')];print(f,len(s),'public Shorts');[print(x['date'],int(n(x['views'])),x['title'][:70]) for x in s]"
   ```
 
-- **Scaffold:** standalone `npm run new -- <slug> --format long-short [--count <chapters>]`, or from an episode `npm run short -- <slug> --long [--scenes N] [--theme id]`. The scaffold sets `"long": true`, theme `dispatch` (standalone; from an episode it keeps the parent's theme unless `--theme`), `audio.music` level **0.6** with `duck: true` (the same as the episode default since 2026-11-19), and no `audio.voiceSpeed`, so the voice plays at 1.0× (`shorts.long.voiceSpeed: 1.0`; 1.1–1.2 until 2026-11-01).
+- **Scaffold:** standalone `npm run new -- <slug> --format long-short [--count <chapters>]`, or from an episode `npm run short -- <slug> --long [--scenes N] [--theme id]`. The scaffold sets `"long": true`, theme `dispatch` (standalone; from an episode it keeps the parent's theme unless `--theme`; pick the theme by lane, section 2b), `audio.music` level **0.6** with `duck: true` (the same as the episode default since 2026-11-19), and no `audio.voiceSpeed`, so the voice plays at 1.0× (`shorts.long.voiceSpeed: 1.0`; 1.1–1.2 until 2026-11-01).
 - **Script:** at 1.0× the narration runs ~2.6 words a second, so write **155–390 words** (aim ~260–310 for 1:40–2:00). Hook in the first 2 s; a title line ("These are the five things to know about…"); 3–6 chapters, each opening on a distinctive marker inside a full sentence and carrying one idea plus a number or a consequence; one outro line; a CTA. Fit more content per chapter rather than more chapters: two or three sentences each. Same ear rules (numbers spelled out, no colons, no fragments).
 - **Research:** keep it proportionate: one solid source per fact for facts you find (lighter fact-check memory), the full check on the article's own figures.
 - **Voice:** long Shorts use **local Qwen** (`config.yaml` `shorts.long.voiceEngine: qwen`; the user's choice, 2026-11-01), whatever `voice.engine` says: `npm run voice -- <slug> --engine qwen`. The scheduled auto run is the exception: it uses ElevenLabs (`auto_long_shorts.voiceEngine: elevenlabs`, since 2026-11-02; `--engine elevenlabs`, a cloud call with no GPU queue). If an episode sets `audio.voiceSpeed` (none should now; the default is 1.0), it speeds the take up by that (pitch kept) before aligning and records it in `voice.json`; `check` warns when they differ. A local take repeats for the same seed, so every re-voice gets a new `--seed <n>` (log the seeds tried in `notes.md`). It runs on the GPU, so never alongside a compose, a render or another local voicing. A recorded MP3 plays at its own speed. Run `npm run voice-check` as always.
@@ -252,7 +331,7 @@ A long Short is a Short with `"long": true`: vertical, **1:00 to 2:30** (`config
   3. Compare the last word of every sentence in `heard.txt` with the script. A sentence whose last word is missing or misheard ends awkwardly.
   4. Fix each real one by re-voicing (`--force`, or another `--seed`), or by rewording so the sentence ends on a longer, stressed word. Avoid ending on short function words such as "up", "it", "out" or "all". Repeat steps 1–3 after every re-voice.
   5. Log the pass in `notes.md` under "Final voice pass": what was flagged, what was fixed, and what was accepted and why.
-- **Layout** (`src/kit/formats/LongShort.tsx`, any theme without its own Short skin): a chapter rail across the top, the chapter line ("02 / 05 REGION") and headline (≤ 2 lines) above a **media card** that shows every image, infographic, explainer and clip **whole at its own aspect ratio** (fitted into 960×680, over a blurred copy of itself), the stat under the card, captions above the Shorts interface. No text covers footage. A `map` opens in the card, then the visuals. Text sections show their heading above the card and their body under it.
+- **Layout** (`src/kit/formats/LongShort.tsx`, any theme without its own Short skin): a chapter rail across the top, the chapter line ("02 / 05 REGION") and headline (≤ 2 lines) above a **media card** that shows every image, infographic, explainer and clip **whole at its own aspect ratio** (fitted into 960×680, over a blurred copy of itself), the stat under the card, captions above the Shorts interface. No text covers footage. A `map` opens in the card, then the visuals. Text sections show their heading above the card and their body under it. Chapters can take another `layout` (`photo`, `split`, `quote`, `document`; section 2b item 11), which keep the same rule: no text over footage, captions clear of the content. A `tint` (2b item 12) and a caption `style` (2b item 13) work here as on any video; the captions stay in their pill above the Shorts interface in every style.
 - **Visuals:** 2–3 per chapter, a new one every 5–8 s. Landscape stills and clips fill the card's width; portrait stills show whole but narrower, so prefer landscape or square. **Make infographics at `--size 1200x850`** (`npm run infographic -- <slug> <name> --size 1200x850`): they fill the card at 0.8× instead of 0.5×; keep labels ≥ 30px and key numbers ≥ 80px in that canvas. Explainers are 16:9 and show at the card's width.
 - **Music bed:** with `music_gen.enabled`, compose the bed for the full length as usual, and keep the level at 0.6.
 

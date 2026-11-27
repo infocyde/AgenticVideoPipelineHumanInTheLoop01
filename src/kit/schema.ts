@@ -1,8 +1,10 @@
 // The episode.json schema: the single source of truth for what an episode can say.
 // Components, `npm run check` and the generated JSON Schema (episodes/episode.schema.json) all derive from this.
 import { z } from "zod";
+import { CAPTION_STYLES } from "./lib/captionStyle";
 import { SHOT_MOTIONS } from "./lib/shotMotion";
 import { THEME_IDS } from "./themes/ids";
+import { TINTS } from "./themes/tint";
 
 /** Scene events the sfx presets hang sounds on (see lib/sfx.ts for what each one is). */
 export const SFX_EVENTS = [
@@ -57,7 +59,56 @@ export const visualSchema = z.object({
     .describe(
       "Overlay layouts: true shows this visual ungraded in a framed panel beside the text instead of full-bleed; false forces full-bleed. Default: infographics and explainers (npm run infographic) get a panel, everything else is full-bleed",
     ),
+  motion: z
+    .enum(SHOT_MOTIONS)
+    .optional()
+    .describe(
+      "Camera move over this visual's whole slot: zoom-in, zoom-out, push-in (fast), pull-out (fast), pan-left, pan-right, tilt-up, tilt-down, roll, shake, whip-left, whip-right, rack-focus. Without it, photos and footage get the kit's slow drift. Not applied to infographics in a framed panel. A move crops the picture: check any face stays whole at the end of the move (a still at the next cue)",
+    ),
+  focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional().describe("Point a zoom heads for, as [x, y] fractions of the picture (0,0 is top left), e.g. a face at [0.6, 0.3]. Needs `motion`"),
+  crop: z.number().min(1).max(2.5).optional().describe("Tightens the framing: 1.5 shows a part of the picture 1.5x closer, around `focus`, so a reused still reads as a new shot. Needs `motion`"),
+  transition: z
+    .enum(["glitch", "cut", "flash"])
+    .optional()
+    .describe("How this visual arrives after the one before it: glitch (the kit's default), a hard cut, or a white flash. Ignored on a segment's first visual"),
+  label: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Long Shorts, layout 'split': short tag under this visual's card, e.g. 'TYPE 25 GLIDER' (≤ 24 chars). Ignored elsewhere"),
 });
+
+/** Chapter layouts of a long Short (formats/LongShort.tsx); 'card' is the default. */
+export const LONG_LAYOUTS = ["card", "photo", "split", "quote", "document"] as const;
+export type LongLayout = (typeof LONG_LAYOUTS)[number];
+const longLayoutHelp =
+  "Long Shorts: how this chapter is laid out. 'card' (default): headline above a framed media card, stat under it. " +
+  "'photo': one visual large, edge to edge (photos fill the tall frame and crop at the sides, aimed with the visual's `focus`; graphics show whole), the chapter line above and the headline, then each stat, in a band below it. " +
+  "'split': the first two visuals whole in two cards (stacked, or side by side when both are tall), each with its `label`, for versus beats; a stat replaces the headline. " +
+  "'quote': the first visual (the speaker's photo, face whole) in a card, then `quote.text` large on its cue with `quote.by` under it; stats are not shown. " +
+  "'document': the card layout for a document screenshot (npm run shot), with `highlight` sweeping over one region of the first visual on its cue";
+
+export const quoteSchema = z
+  .object({
+    text: z.string().min(1).describe("The quote as said or written, without quote marks (≤ 140 chars); sourced (in notes.md and `sources`), adversary quotes attributed (rules 9 and 10)"),
+    by: z.string().optional().describe("Attribution line, e.g. 'MARIA ZAKHAROVA, RUSSIAN FOREIGN MINISTRY SPOKESWOMAN' (≤ 64 chars). `npm run check` errors without it"),
+    cue: cue.describe("Spoken phrase the quote appears on, inside the chapter"),
+  })
+  .describe("Long Shorts, layout 'quote': the pull quote and who said it");
+
+export const highlightSchema = z
+  .object({
+    box: z
+      .tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)])
+      .describe("The region to highlight as [x, y, w, h] fractions of the image (0,0 is top left), e.g. one line of a press release at [0.33, 0.13, 0.5, 0.07]"),
+    cue: cue.describe("Spoken phrase the highlight sweeps on, inside the chapter"),
+    caption: z.string().min(1).optional().describe("Short line under the document card from the cue on, e.g. 'DOJ PRESS RELEASE, NOV 24' (≤ 60 chars)"),
+    zoom: z
+      .boolean()
+      .optional()
+      .describe("true: on the cue the picture also zooms toward the region (up to 1.8x, never past the picture's edges) so small print reads on a phone, then the bar sweeps"),
+  })
+  .describe("Long Shorts, layout 'document': a highlighter bar that sweeps over one region of the chapter's first visual (a document screenshot) on a cue, dimming the rest");
 
 export const segmentSchema = z.object({
   kind: z.literal("item").optional().describe("Omit for a numbered segment (or set 'item'); use 'text' for an unnumbered text section"),
@@ -105,6 +156,9 @@ export const segmentSchema = z.object({
     .enum(["top", "bottom", "none"])
     .optional()
     .describe("Shorts: where the region/headline/stat panel sits so it stays off the action: 'top' (default), 'bottom' (just above the captions) or 'none' (hidden)"),
+  layout: z.enum(LONG_LAYOUTS).optional().describe(longLayoutHelp),
+  quote: quoteSchema.optional(),
+  highlight: highlightSchema.optional(),
 });
 
 export const textSectionSchema = z.object({
@@ -115,9 +169,15 @@ export const textSectionSchema = z.object({
   body: z.string().optional().describe("One short paragraph summing up what is said (≤ 200 characters); facts from the article only"),
   visuals: z.array(visualSchema).max(4).default([]).describe("1–4 clips or stills behind the text; every visual after the first needs a cue"),
   layout: z
-    .enum(["window", "full"])
+    .enum(["window", "full", ...LONG_LAYOUTS])
     .optional()
-    .describe("frontier: 'full' shows the visual large across the frame (a summary board, a big chart) with just the label; default 'window'"),
+    .describe(
+      "frontier: 'full' shows the visual large across the frame (a summary board, a big chart) with just the label; default 'window'. " +
+        longLayoutHelp.replace("the headline, then each stat,", "the heading").replace("; a stat replaces the headline", "") +
+        ". In these long-Short layouts the heading takes the headline's place and `body` is only shown by 'card' and 'document'",
+    ),
+  quote: quoteSchema.optional(),
+  highlight: highlightSchema.optional(),
   captions: z.boolean().optional().describe("false hides the word-by-word captions for this section"),
   textAt: cue
     .optional()
@@ -183,6 +243,12 @@ export const episodeSchema = z.object({
     .optional()
     .describe("1–2 sentences for the top of the YouTube description (npm run credits): what the video covers, facts from the article and fact-check only"),
   theme: z.enum(THEME_IDS).default("threat-brief").describe("Theme id from src/kit/themes/"),
+  tint: z
+    .enum(TINTS)
+    .optional()
+    .describe(
+      "Re-colours the theme's accent family for the story's lane, keeping its layout and type: 'military' (amber and olive), 'space' (cyan and deep blue), 'cyber' (green), 'ai' (violet), 'danger' (red and amber). Light themes get darker shades. Infographics made after it's set use it too (npm run infographic). Default: the theme's own colours",
+    ),
   format: z
     .enum(["countdown", "list", "short"])
     .default("countdown")
@@ -265,6 +331,22 @@ export const episodeSchema = z.object({
       .optional()
       .describe("Hold a branded end card this long after the voiceover, with empty slots for YouTube end-screen elements"),
   }),
+  captions: z
+    .object({
+      style: z
+        .enum(CAPTION_STYLES)
+        .optional()
+        .describe(
+          "The caption look: 'classic' (default; words appear as spoken, the current one in the highlight colour), 'pop' (each word bounces in, the current one on an accent block, a little larger), 'line' (the whole phrase shows at once in sentence case, words not yet spoken dimmed, the current one underlined). The frontier and asked-claude themes keep their own captions",
+        ),
+      numbers: z.boolean().optional().describe("true draws every spoken number ('ten billion', 'twenty twenty-eight', '2028') in the accent colour"),
+      keywords: z
+        .array(z.string().min(1))
+        .optional()
+        .describe("Names and words drawn in the accent colour wherever they're spoken, e.g. ['Tsahkna', 'GRU', 'East Shield'] (matched like a cue; the last word may be a prefix). Keep it to the few that matter"),
+    })
+    .optional()
+    .describe("Caption look and keyword colours for the whole video (a segment's own `captions: false` still hides them there). Default: the classic look, no keywords"),
   ticker: z
     .object({
       label: z.string().optional().describe("Defaults to the theme's, e.g. 'THIS WEEK'"),

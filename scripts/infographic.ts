@@ -7,6 +7,7 @@
 //                   shorter than its slot (down to half speed) and then loops it, which replays the animation.
 //   --still         one PNG of the finished state (or of the moment given by --at <ms>)
 //   --theme <id>    use another theme's tokens (default: the episode's theme)
+//   --tint <lane>   re-colour the theme for a lane: military, space, cyber, ai, danger, or none (default: the episode's `tint`)
 //   --size WxH      canvas size in px (default 1920x1080). Long Shorts: 1200x850, which fills their media card at 0.8x
 //                   instead of 0.5x, so labels stay readable on a phone (window.BK.width/height tell the page)
 //   --open          only build the page and print its path, to look at it in a browser (no render, no credit)
@@ -15,6 +16,9 @@
 // theme's Google fonts. Time is driven by the renderer: CSS animations / transitions and the Web Animations API are
 // paused and seeked frame by frame, and a page may define window.bkSeek(ms) to draw anything else (counters, SVG paths).
 // Don't use requestAnimationFrame, setTimeout or Date for motion; they are not frame-accurate here.
+// Map pages add <meta name="bk-geo" content="countries-50m"> (or countries-110m, land-…) to get d3-geo, topojson-client
+// and the world-atlas outlines inlined from node_modules (window.d3, window.topojson, window.BK_GEO); see the
+// range-map and globe templates.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -22,12 +26,13 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Credit, OWN_LICENSE } from "../src/kit/schema.ts";
 import { themes } from "../src/kit/themes/index.ts";
+import { type Tint, TINTS, tintTheme } from "../src/kit/themes/tint.ts";
 import type { Theme } from "../src/kit/themes/types.ts";
 import { IMAGE_EXT, listMedia, scanAssets, VIDEO_EXT } from "./lib/assets.ts";
 import { launchBrowser, newContext } from "./lib/browser.ts";
-import { fail, info, ok, parseArgs, paths, readJson, requireSlug, warn } from "./lib/util.ts";
+import { fail, info, ok, parseArgs, paths, readJson, requireSlug, ROOT, warn } from "./lib/util.ts";
 
-const usage = "npm run infographic -- <slug> <name> [--seconds 12] [--fps 30] [--still] [--size WxH] [--theme <id>] [--force]";
+const usage = "npm run infographic -- <slug> <name> [--seconds 12] [--fps 30] [--still] [--size WxH] [--theme <id>] [--tint <lane>] [--force]";
 const slug = requireSlug(usage);
 const { positional, flags } = parseArgs();
 const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string).trim() : undefined);
@@ -46,10 +51,15 @@ const srcDir = join(p.src, "infographics");
 const src = join(srcDir, `${name}.html`);
 if (!existsSync(src)) fail(`No ${src.replace(/\\/g, "/")}. Copy .claude/skills/infographic/template.html there and edit it.`);
 
-const episode = readJson<{ theme?: string; brand?: { name?: string } }>(p.episode);
+const episode = readJson<{ theme?: string; tint?: string; brand?: { name?: string } }>(p.episode);
 const themeId = str("theme") ?? episode.theme ?? "threat-brief";
-const theme: Theme | undefined = (themes as Record<string, Theme>)[themeId];
-if (!theme) fail(`unknown theme "${themeId}". Available: ${Object.keys(themes).join(", ")}`);
+const baseTheme: Theme | undefined = (themes as Record<string, Theme>)[themeId];
+if (!baseTheme) fail(`unknown theme "${themeId}". Available: ${Object.keys(themes).join(", ")}`);
+// The episode's lane tint (episode.json `tint`), so the graphic matches the video's colours.
+const tintArg = str("tint") ?? episode.tint;
+const tint = tintArg && tintArg !== "none" ? tintArg : undefined;
+if (tint && !(TINTS as readonly string[]).includes(tint)) fail(`unknown tint "${tint}". Available: ${TINTS.join(", ")}, none`);
+const theme: Theme | undefined = baseTheme && tintTheme(baseTheme, tint as Tint | undefined);
 const still = !!flags.still;
 const fps = num("fps", 30);
 const seconds = num("seconds", 12);
@@ -85,6 +95,9 @@ const vars: Record<string, string> = {
   highlight: c.highlight, "on-accent": c.onAccent, hostile: m.hostileStroke, ally: m.highlightStroke, land: m.land,
   "font-display": `${q(theme!.fonts.display)}, sans-serif`, "font-mono": `${q(theme!.fonts.mono)}, monospace`, "font-body": `${q(theme!.fonts.body)}, sans-serif`,
   "text-shadow": theme!.effects.textShadow, "accent-glow": theme!.effects.accentGlow(40),
+  // The rest of the theme's map palette, for the map templates (range-map, globe).
+  "land-edge": m.landEdge, graticule: m.graticule, "ally-fill": m.highlightFill, "hostile-fill": m.hostileFill, pin: m.pin,
+  "map-label": m.label, "map-halo": m.labelHalo,
 };
 // Categorical colors (--series-1 … --series-8): the theme's own, else its other colors in a fixed order.
 const seriesFallback = [c.accent, c.highlight, m.hostileStroke, m.highlightStroke, c.text, c.dim, c.accentDeep, c.line];
@@ -97,10 +110,28 @@ const head = [
   `html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font-body); }`,
   `*, *::before, *::after { box-sizing: border-box; }`,
   `</style>`,
-  `<script>window.BK = ${JSON.stringify({ theme: themeId, brand: episode.brand?.name ?? "", seconds: still ? 0 : seconds, fps, width: W, height: H })};</script>`,
+  `<script>window.BK = ${JSON.stringify({ theme: themeId, tint: tint ?? null, brand: episode.brand?.name ?? "", seconds: still ? 0 : seconds, fps, width: W, height: H })};</script>`,
 ].join("\n");
 const html = readFileSync(src, "utf8");
-const built = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => `${h}\n${head}\n`) : `${head}\n${html}`;
+// Map pages (range-map, globe) opt in with <meta name="bk-geo" content="countries-50m">: the renderer inlines the repo's own
+// d3-geo, topojson-client and Natural Earth outlines (world-atlas, public domain) as window.d3, window.topojson and
+// window.BK_GEO["countries-50m"], so the page needs no network and no file fetches (file:// pages can't fetch JSON).
+const geoMeta = /<meta\s+name=["']bk-geo["']\s+content=["']([^"']+)["']/i.exec(html)?.[1];
+const geoHead = (() => {
+  if (!geoMeta) return "";
+  const nm = join(ROOT, "node_modules");
+  const inline = (code: string) => `<script>${code.replace(/<\/script/gi, "<\\/script")}</script>`;
+  const sets = geoMeta.split(/[\s,]+/).filter(Boolean);
+  const bad = sets.filter((s) => !/^(countries|land)-(110m|50m|10m)$/.test(s));
+  if (bad.length) fail(`bk-geo: unknown map set(s) ${bad.join(", ")}. Use countries-110m, countries-50m, land-110m or land-50m (10m works but is slow).`);
+  const data = Object.fromEntries(sets.map((s) => [s, JSON.parse(readFileSync(join(nm, "world-atlas", `${s}.json`), "utf8"))]));
+  return [
+    ...["d3-array/dist/d3-array.min.js", "d3-geo/dist/d3-geo.min.js", "topojson-client/dist/topojson-client.min.js"].map((f) => inline(readFileSync(join(nm, f), "utf8"))),
+    inline(`window.BK_GEO = ${JSON.stringify(data)};`),
+  ].join("\n");
+})();
+const fullHead = geoHead ? `${head}\n${geoHead}` : head;
+const built = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => `${h}\n${fullHead}\n`) : `${fullHead}\n${html}`;
 const workDir = join(p.out, "infographics");
 mkdirSync(workDir, { recursive: true });
 const builtFile = join(workDir, `${name}.built.html`);
@@ -111,7 +142,7 @@ if (flags.open) {
 }
 
 // --- render ---
-info(`rendering "${name}" in ${themeId} (${still ? "still" : `${seconds}s @ ${fps}fps`})…`);
+info(`rendering "${name}" in ${themeId}${tint ? ` (tint ${tint})` : ""} (${still ? "still" : `${seconds}s @ ${fps}fps`})…`);
 const browser = await launchBrowser();
 const framesDir = join(workDir, `${name}-frames`);
 let title = "";

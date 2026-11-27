@@ -182,6 +182,14 @@ export const configSchema = z.object({
         .prefault({}),
     })
     .prefault({}),
+  // Flyover b-roll (npm run flyover-check; new-episode 2b): a Blender 3D flyby and/or a Grok Imagine AI clip.
+  flyovers: z
+    .object({
+      blender: z.object({ enabled: z.boolean().default(false), path: z.string().nullish() }).prefault({}),
+      grok_imagine: z.object({ enabled: z.boolean().default(false) }).prefault({}),
+      max_per_video: z.number().int().min(0).max(10).default(2),
+    })
+    .prefault({}),
 });
 export type Config = z.output<typeof configSchema>;
 

@@ -1,0 +1,409 @@
+<!doctype html>
+<!--
+  Brief Kit infographic: route / range map. A region of the world with animated range rings (drawn to scale) from a
+  launch point and/or animated route lines between places, labelled pins and distances.
+  Copy to episodes/<slug>/infographics/<name>.html, edit the EXAMPLE DATA block, <title>, <meta name="sources"> and the
+  source line, then:
+    npm run infographic -- <slug> <name> [--size 1200x850 for long Shorts] [--seconds 12] [--still]
+  Map data: <meta name="bk-geo" content="countries-50m"> makes the renderer inline the repo's own Natural Earth outlines
+  (world-atlas, public domain) and d3-geo, so it needs no network. Keep "Map: Natural Earth" in the sources and the
+  source line. The credit (OWN WORK) is written for you.
+  Rules (infographic skill, "Range map"):
+    - Every range, distance, name and date comes from the script or the fact-check log in notes.md (CLAUDE.md rule 2).
+      Round the way the narration does ("1,000+ KM").
+    - Rings are drawn to scale: each is the set of places exactly `km` away from its centre along the Earth's surface
+      (d3.geoCircle on a sphere of radius 6,371 km, then projected), so its shape is true for any projection and
+      latitude. A ring's number must match its `km` (the page warns if it doesn't).
+    - Route lines run along the great circle (style "geodesic") or as a raised flight-path curve ("arc", endpoints
+      exact, the curve itself is decorative). The page warns if a route's label is more than 15% off the
+      great-circle distance between its ends (set check: false for a road or sea-lane distance).
+    - The scale bar is true at the map's centre (Mercator stretches toward the poles; the rings are not affected).
+    - Rule 9: the same words and colours for the same act, whichever side fires. "hostile" and "ally" are the
+      theme's two map colours, nothing more.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Iskander reach from Kaliningrad</title>
+<meta name="sources" content="EXAMPLE: replace with the fact-check's sources; Map: Natural Earth via world-atlas (public domain)">
+<meta name="bk-geo" content="countries-50m">
+<style>
+  :root { --u: 1px; }
+  .safe { position: absolute; left: calc(150 * var(--u)); right: calc(150 * var(--u)); top: calc(96 * var(--u)); bottom: calc(84 * var(--u)); display: flex; flex-direction: column; }
+  .kicker { font-family: var(--font-mono); font-weight: 700; font-size: var(--kicker); letter-spacing: calc(8 * var(--u)); text-transform: uppercase; color: var(--accent);
+            display: flex; align-items: center; gap: calc(18 * var(--u)); opacity: 0; }
+  .kicker::before { content: ""; width: calc(70 * var(--u)); height: calc(4 * var(--u)); background: var(--accent); }
+  h1 { font-family: var(--font-display); font-size: var(--title); line-height: .95; margin: calc(12 * var(--u)) 0 calc(24 * var(--u)); text-transform: uppercase;
+       text-shadow: var(--text-shadow); opacity: 0; }
+  .map { position: relative; flex: 1; min-height: 0; border: 1px solid var(--line); background: var(--panel); overflow: hidden; opacity: 0; }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .source { font-family: var(--font-mono); font-size: var(--source); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; color: var(--dim); margin-top: calc(18 * var(--u)); opacity: 0; }
+
+  .land { fill: var(--land); stroke: var(--land-edge); stroke-linejoin: round; }
+  .land.ally { fill: var(--ally-fill); stroke: var(--ally); }
+  .land.hostile { fill: var(--hostile-fill); stroke: var(--hostile); }
+  .grat { fill: none; stroke: var(--graticule); }
+  /* Map text: a halo in the theme's label-halo colour keeps it legible over land, rings and lines. */
+  .mt { paint-order: stroke; stroke: var(--map-halo); stroke-linejoin: round; }
+  .pinLabel { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; fill: var(--map-label); letter-spacing: .06em; }
+  .areaLabel { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; fill: var(--dim); letter-spacing: .3em; }
+  .keyLabel { font-family: var(--font-display); text-transform: uppercase; }
+  .capLabel { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; fill: var(--map-label); }
+  .k-hostile { --k: var(--hostile); --kf: var(--hostile-fill); }
+  .k-ally { --k: var(--ally); --kf: var(--ally-fill); }
+  .k-accent { --k: var(--accent); --kf: var(--ally-fill); }
+  .ring { fill: var(--kf); stroke: var(--k); }
+  .route { fill: none; stroke: var(--k); stroke-linecap: round; }
+  .head { fill: var(--k); }
+  .keyLabel { fill: var(--text); }
+  .pin { fill: var(--k, var(--pin)); stroke: var(--map-halo); }
+  .pin.k-neutral { --k: var(--pin); }
+  .scale line { stroke: var(--text); }
+  .scale text { font-family: var(--font-mono); font-weight: 700; fill: var(--text); letter-spacing: .08em; }
+</style>
+</head>
+<body>
+<div class="safe">
+  <div class="kicker" id="kicker"></div>
+  <h1 id="title"></h1>
+  <div class="map" id="map"><svg id="svg"></svg></div>
+  <div class="source" id="source">Source: EXAMPLE, replace · Map: Natural Earth</div>
+</div>
+
+<script>
+  // ==================== EXAMPLE DATA: replace with figures from the script / fact-check log ====================
+  const MAP = {
+    kicker: "Range map",
+    title: "What Kaliningrad can reach",
+    // "mercator" (the familiar shape) or "azimuthal" (azimuthal equidistant around the bounds' centre: true distances from it).
+    projection: "mercator",
+    // The area that must show, [[west lon, south lat], [east lon, north lat]]. The map fills out around it to the box's shape.
+    bounds: [[11, 51.5], [31, 60.5]],
+    ally: ["Estonia", "Latvia", "Lithuania", "Poland", "Finland"],   // country names as spelled in world-atlas
+    hostile: ["Russia", "Belarus"],
+    areas: [{ text: "Baltic Sea", at: [18.2, 57.6] }],               // faint place names (seas, regions), optional
+    scaleBar: true,
+  };
+  // kind: "hostile" | "ally" | "accent" | "neutral". at: [lon, lat].
+  const PINS = [
+    { name: "Kaliningrad", at: [20.51, 54.71], kind: "hostile" },
+    { name: "Tallinn", at: [24.75, 59.44], kind: "ally" },
+    { name: "Riga", at: [24.11, 56.95], kind: "ally" },
+    { name: "Vilnius", at: [25.28, 54.69], kind: "ally" },
+    { name: "Warsaw", at: [21.01, 52.23], kind: "ally" },
+    { name: "St Petersburg", at: [30.32, 59.94], kind: "hostile" },
+  ];
+  // Range rings: from a pin name or [lon, lat]; km is the radius (to scale); key: true makes the label the big number.
+  const RINGS = [
+    { from: "Kaliningrad", km: 500, label: "~500 KM", caption: "Iskander-M range (example)", kind: "hostile", key: true },
+  ];
+  // Routes: from/to are pin names or [lon, lat]; style "geodesic" (great circle) or "arc" (raised flight-path curve).
+  const ROUTES = [
+    { from: "St Petersburg", to: "Kaliningrad", label: "~830 KM", kind: "hostile", style: "arc" },
+  ];
+  // ============================================================================================================
+
+  const BK = window.BK || { width: 1920, height: 1080, brand: "" };
+  const LS = BK.width < 1500; // long-Short card (1200x850, shown at 0.8x): labels >= 30px, key numbers >= 80px
+  const u = LS ? 1 : Math.min(BK.width / 1920, BK.height / 1080);
+  const SZ = LS
+    ? { kicker: 26, title: 80, source: 22, label: 30, key: 80, minor: 36, caption: 30, area: 30, dot: 11 }
+    : { kicker: 28 * u, title: 88 * u, source: 22 * u, label: 38 * u, key: 84 * u, minor: 46 * u, caption: 32 * u, area: 34 * u, dot: 13 * u };
+  const root = document.documentElement.style;
+  root.setProperty("--u", `${u}px`);
+  for (const k of ["kicker", "title", "source"]) root.setProperty(`--${k}`, `${SZ[k]}px`);
+  if (LS) document.querySelector(".safe").style.cssText += "left:56px;right:56px;top:52px;bottom:40px;";
+  document.getElementById("kicker").textContent = MAP.kicker;
+  document.getElementById("title").textContent = MAP.title;
+
+  const R_EARTH = 6371.0088; // km, mean radius
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("svg");
+  const mapBox = document.getElementById("map");
+  const el = (tag, attrs = {}, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const ease = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+  const easeIO = (t) => { t = clamp01(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+  // Data checks: reported as page errors, which npm run infographic prints as warnings.
+  const problems = [];
+  const pinAt = (ref) => {
+    if (Array.isArray(ref)) return ref;
+    const p = PINS.find((q) => q.name === ref);
+    if (!p) { problems.push(`no pin named "${ref}"`); return [0, 0]; }
+    return p.at;
+  };
+  const labelKm = (label) => {
+    const m = /(\d[\d,.]*)\s*(km|mi|miles?|nm)\b/i.exec(label || "");
+    if (!m) return null;
+    const v = parseFloat(m[1].replace(/,/g, ""));
+    const unit = m[2].toLowerCase();
+    return unit === "nm" ? v * 1.852 : unit.startsWith("mi") ? v * 1.609344 : v;
+  };
+  for (const r of RINGS) {
+    const v = labelKm(r.label);
+    if (v !== null && Math.abs(v - r.km) / r.km > 0.02) problems.push(`ring "${r.label}" is drawn at ${r.km} km`);
+  }
+  for (const r of ROUTES) {
+    const km = d3.geoDistance(pinAt(r.from), pinAt(r.to)) * R_EARTH;
+    const v = labelKm(r.label);
+    if (r.check !== false && v !== null && Math.abs(v - km) / km > 0.15) problems.push(`route "${r.label}": the great-circle distance is ${Math.round(km)} km (check: false if it's a road/sea distance)`);
+  }
+  const world = window.BK_GEO && window.BK_GEO["countries-50m"];
+  if (!world) problems.push('no map data: keep <meta name="bk-geo" content="countries-50m"> and render with npm run infographic');
+  const countries = world ? topojson.feature(world, world.objects.countries).features : [];
+  const names = new Set(countries.map((f) => f.properties.name));
+  for (const n of [...MAP.ally, ...MAP.hostile]) if (world && !names.has(n)) problems.push(`no country "${n}" in world-atlas (spelling?)`);
+  if (problems.length) { console.warn(problems); queueMicrotask(() => { throw new Error(`range-map: ${problems.join("; ")}`); }); }
+
+  // Geodesic destination from [lon, lat], bearing (deg from north), distance (km): for label spots on a ring and the scale bar.
+  const dest = ([lon, lat], bearing, km) => {
+    const r = Math.PI / 180, d = km / R_EARTH, b = bearing * r, p1 = lat * r, l1 = lon * r;
+    const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+    const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+    return [l2 / r, p2 / r];
+  };
+
+  // ---- build (needs layout sizes, so it runs once the theme's fonts have loaded) ----
+  let S = null;
+  const build = () => {
+    svg.innerHTML = "";
+    const W = mapBox.clientWidth, H = mapBox.clientHeight;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const [[w0, s0], [e0, n0]] = MAP.bounds;
+    const cx = (w0 + e0) / 2, cy = (s0 + n0) / 2;
+    const proj = MAP.projection === "azimuthal" ? d3.geoAzimuthalEquidistant().rotate([-cx, -cy]).clipAngle(120) : d3.geoMercator().rotate([-cx, 0]);
+    const edge = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16; edge.push([w0 + (e0 - w0) * t, s0], [w0 + (e0 - w0) * t, n0], [w0, s0 + (n0 - s0) * t], [e0, s0 + (n0 - s0) * t]); }
+    const pad = 24 * u;
+    proj.fitExtent([[pad, pad], [W - pad, H - pad]], { type: "MultiPoint", coordinates: edge });
+    const path = d3.geoPath(proj);
+
+    el("path", { class: "grat", d: path(d3.geoGraticule().step([5, 5])()), "stroke-width": 1.2 * u });
+    const gLand = el("g", {});
+    const allies = new Set(MAP.ally), hostiles = new Set(MAP.hostile);
+    const plain = [], marked = [];
+    for (const f of countries) (allies.has(f.properties.name) || hostiles.has(f.properties.name) ? marked : plain).push(f);
+    for (const f of plain) el("path", { class: "land", d: path(f), "stroke-width": 1.2 * u }, gLand);
+    const gMarked = el("g", { opacity: 0 });
+    for (const f of marked) el("path", { class: `land ${allies.has(f.properties.name) ? "ally" : "hostile"}`, d: path(f), "stroke-width": 2 * u }, gMarked);
+    const gRings = el("g", {}), gRoutes = el("g", {}), gPins = el("g", {}), gLabels = el("g", {});
+
+    // Text blocks: lines top to bottom, measured with getBBox (layout units, no transforms), positioned as a whole.
+    const block = (lines, align = "middle", cls = "") => {
+      const g = el("g", { class: cls, opacity: 0 }, gLabels);
+      const items = lines.map(([text, c, size, sw]) => {
+        const t = el("text", { class: `mt ${c}`, "font-size": size, "stroke-width": sw ?? Math.max(5, size * 0.16) }, g);
+        t.textContent = text;
+        return { t, b: t.getBBox() };
+      });
+      const w = Math.max(...items.map((i) => i.b.width));
+      let y = 0;
+      for (const { t, b } of items) {
+        t.setAttribute("text-anchor", align === "start" ? "start" : "middle");
+        t.setAttribute("x", align === "start" ? 0 : w / 2);
+        t.setAttribute("y", y - b.y);
+        y += b.height * 0.96;
+      }
+      return { g, w, h: y };
+    };
+    const boxes = [];
+    const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const m = 10 * u;
+    const outside = (r) => Math.max(0, m - r.x) + Math.max(0, r.x + r.w - (W - m)) + Math.max(0, m - r.y) + Math.max(0, r.y + r.h - (H - m));
+    // Pick the candidate box that stays inside the map and covers the least of what's already placed.
+    const place = (blk, cands) => {
+      let best = null, bestScore = Infinity;
+      cands.forEach((c, i) => {
+        const r = { x: c[0], y: c[1], w: blk.w, h: blk.h };
+        const score = outside(r) * 1e6 + boxes.reduce((s, b) => s + overlap(r, b), 0) + i * 0.5;
+        if (score < bestScore) { bestScore = score; best = r; }
+      });
+      best.x = Math.min(Math.max(best.x, m), W - m - best.w);
+      best.y = Math.min(Math.max(best.y, m), H - m - best.h);
+      blk.g.setAttribute("transform", `translate(${best.x},${best.y})`);
+      best.hit = boxes.reduce((s, b) => s + overlap(best, b), 0) / (best.w * best.h); // share of it covering others
+      boxes.push(best);
+      return best;
+    };
+
+    // Scale bar (bottom left): a round distance about a sixth of the map's width, measured at the map's centre.
+    let scale = null;
+    if (MAP.scaleBar) {
+      const c = proj.invert([W / 2, H / 2]);
+      const pxPerKm = Math.hypot(...[0, 1].map((i) => proj(dest(c, 90, 100))[i] - proj(c)[i])) / 100;
+      const nice = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find((k) => k * pxPerKm >= W / 7) ?? 5000;
+      const len = nice * pxPerKm, x = 28 * u, y = H - 30 * u;
+      const g = el("g", { class: "scale", opacity: 0 }, gLabels);
+      el("line", { x1: x, y1: y, x2: x + len, y2: y, "stroke-width": 4 * u }, g);
+      for (const xx of [x, x + len]) el("line", { x1: xx, y1: y - 12 * u, x2: xx, y2: y + 1 * u, "stroke-width": 4 * u }, g);
+      const t = el("text", { class: "mt", x, y: y - 20 * u, "font-size": SZ.label * 0.85, "stroke-width": 6 * u }, g);
+      t.textContent = `${nice.toLocaleString("en-US")} KM`;
+      boxes.push({ x: x - 6 * u, y: y - 20 * u - SZ.label, w: Math.max(len, t.getBBox().width) + 12 * u, h: SZ.label + 34 * u });
+      scale = g;
+    }
+
+    // Routes first (geometry only): their lines are obstacles for every label placed after them.
+    const isPin = (ref) => !Array.isArray(ref);
+    const routes = ROUTES.map((r) => {
+      const a = pinAt(r.from), b = pinAt(r.to);
+      const g = el("g", { class: `k-${r.kind || "accent"}` }, gRoutes);
+      let d, mid, nrm;
+      if (r.style === "arc") {
+        const [ax, ay] = proj(a), [bx, by] = proj(b);
+        const len = Math.hypot(bx - ax, by - ay);
+        let nx = -(by - ay) / len, ny = (bx - ax) / len;
+        if (ny > 0) { nx = -nx; ny = -ny; } // bulge upward
+        const qx = (ax + bx) / 2 + nx * len * 0.3, qy = (ay + by) / 2 + ny * len * 0.3;
+        d = `M${ax},${ay} Q${qx},${qy} ${bx},${by}`;
+        mid = [0.25 * ax + 0.5 * qx + 0.25 * bx, 0.25 * ay + 0.5 * qy + 0.25 * by];
+        nrm = [nx, ny];
+      } else {
+        d = path({ type: "LineString", coordinates: [a, b] });
+      }
+      const line = el("path", { class: "route", d, "stroke-width": 5 * u }, g);
+      const L = line.getTotalLength();
+      if (!mid) {
+        const p0 = line.getPointAtLength(L / 2), p1 = line.getPointAtLength(Math.min(L, L / 2 + 1));
+        const tl = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
+        mid = [p0.x, p0.y];
+        nrm = [-(p1.y - p0.y) / tl, (p1.x - p0.x) / tl];
+        if (nrm[1] > 0) nrm = [-nrm[0], -nrm[1]];
+      }
+      // Start and stop just clear of a pin's dot, so the arrow head doesn't sit on it.
+      const s0 = isPin(r.from) ? SZ.dot * 1.8 : 0, s1 = L - (isPin(r.to) ? SZ.dot * 1.9 : 0);
+      for (let t = s0; t <= s1; t += 24 * u) { const q = line.getPointAtLength(t); boxes.push({ x: q.x - 8 * u, y: q.y - 8 * u, w: 16 * u, h: 16 * u }); }
+      const head = el("path", { class: "head", d: `M0,0 L${-26 * u},${-12 * u} L${-20 * u},0 L${-26 * u},${12 * u} Z`, opacity: 0 }, g);
+      return { r, line, L, s0, s1, head, mid, nrm, blk: null };
+    });
+
+    // Pins and their labels.
+    const pins = PINS.map((p) => {
+      const [x, y] = proj(p.at);
+      const g = el("g", { transform: `translate(${x},${y}) scale(0)` }, gPins);
+      el("circle", { class: `pin k-${p.kind || "neutral"}`, r: SZ.dot, "stroke-width": 4 * u }, g);
+      boxes.push({ x: x - SZ.dot * 1.6, y: y - SZ.dot * 1.6, w: SZ.dot * 3.2, h: SZ.dot * 3.2 });
+      return { p, x, y, g };
+    });
+    const pinLabels = pins.map(({ p, x, y }) => {
+      const blk = block([[p.name, "pinLabel", SZ.label]], "start");
+      const gap = SZ.dot + 10 * u;
+      place(blk, [
+        [x + gap, y - blk.h / 2], [x - gap - blk.w, y - blk.h / 2], [x - blk.w / 2, y - gap - blk.h], [x - blk.w / 2, y + gap],
+        [x + gap * .7, y - gap * .7 - blk.h], [x - gap * .7 - blk.w, y - gap * .7 - blk.h], [x + gap * .7, y + gap * .7], [x - gap * .7 - blk.w, y + gap * .7],
+      ]);
+      return blk;
+    });
+
+    // Rings: label on the ring at the free-est spot (north first, then around).
+    const rings = RINGS.map((r) => {
+      const c = pinAt(r.from), deg = (r.km / R_EARTH) * 180 / Math.PI;
+      const g = el("g", { class: `k-${r.kind || "accent"}` }, gRings);
+      const fill = el("path", { class: "ring", "stroke-width": 0, opacity: 0.6 }, g);
+      const line = el("path", { class: "ring", fill: "none", style: "fill:none", "stroke-width": (r.key ? 4.5 : 3) * u }, g);
+      const lines = [[r.label, "keyLabel", r.key ? SZ.key : SZ.minor]];
+      if (r.caption) lines.push([r.caption, "capLabel", SZ.caption]);
+      const blk = block(lines, "middle", `k-${r.kind || "accent"}`);
+      const cands = [0, 330, 30, 300, 60, 270, 90, 240, 120, 210, 150, 180].map((b) => {
+        const [x, y] = proj(dest(c, b, r.km));
+        return [x - blk.w / 2, y - blk.h / 2];
+      });
+      place(blk, cands);
+      return { r, c, deg, fill, line, blk };
+    });
+
+    // Route labels beside the middle of the line, on the side with more room.
+    for (const rt of routes) {
+      const r = rt.r;
+      if (!r.label) continue;
+      const blk = block([[r.label, "keyLabel", r.key ? SZ.key : SZ.minor], ...(r.caption ? [[r.caption, "capLabel", SZ.caption]] : [])], "middle", `k-${r.kind || "accent"}`);
+      // Candidates on both sides of the line, from its middle outward (the middle wins a tie).
+      const off = 16 * u, cands = [];
+      for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]) {
+        const at = rt.s0 + (rt.s1 - rt.s0) * f;
+        const q0 = rt.line.getPointAtLength(Math.max(0, at - 1)), q1 = rt.line.getPointAtLength(Math.min(rt.L, at + 1));
+        const tl = Math.hypot(q1.x - q0.x, q1.y - q0.y) || 1, nx = -(q1.y - q0.y) / tl, ny = (q1.x - q0.x) / tl;
+        const mx = (q0.x + q1.x) / 2, my = (q0.y + q1.y) / 2;
+        for (const sg of [-Math.sign(ny || 1), Math.sign(ny || 1)]) { // the upper side first
+          const reach = off + Math.abs(nx) * blk.w / 2 + Math.abs(ny) * blk.h / 2;
+          cands.push([mx + sg * nx * reach - blk.w / 2, my + sg * ny * reach - blk.h / 2]);
+        }
+      }
+      place(blk, cands);
+      rt.blk = blk;
+    }
+    // Place names last: they're faint, so they move a little out of the way of everything else.
+    const areas = (MAP.areas || []).map((a) => {
+      const blk = block([[a.text, "areaLabel", SZ.area, 0]], "middle");
+      const [x, y] = proj(a.at), cx0 = x - blk.w / 2, cy0 = y - blk.h / 2;
+      const r = place(blk, [[cx0, cy0], [cx0, cy0 - blk.h], [cx0, cy0 + blk.h], [cx0 - blk.w / 3, cy0], [cx0 + blk.w / 3, cy0], [cx0, cy0 - 2 * blk.h], [cx0, cy0 + 2 * blk.h]]);
+      blk.hidden = r.hit > 0.08; // no clear spot: leave the place name out rather than clutter the map
+      return blk;
+    });
+    S = { proj, path, gMarked, areas, pins, pinLabels, rings, routes, scale };
+  };
+
+  // ---- timeline (ms) ----
+  const T_PINS = 1000, PIN_GAP = 140, T_DRAW = 1500 + PINS.length * 60, DRAW_GAP = 350, GROW = 1500, ROUTE = 1300;
+  const nDraw = RINGS.length + ROUTES.length;
+  const END = T_DRAW + Math.max(0, nDraw - 1) * DRAW_GAP + Math.max(GROW, ROUTE) + 700;
+  // The renderer takes a still at the end of the page's CSS animations; this invisible one spans the sequence.
+  const style = document.createElement("style");
+  style.textContent = `@keyframes bkHold { from { outline-color: transparent; } to { outline-color: transparent; } } .safe { animation: bkHold ${END}ms linear both; }`;
+  document.head.appendChild(style);
+  const rise = (e, k, px = 30) => { e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * px * u}px)`; };
+
+  // Rebuild whenever the theme's fonts change the text metrics: a probe in each of the three fonts. (document.fonts.status
+  // can read "loaded" before the stylesheet has even asked for the fonts, so it isn't enough on its own.)
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;font-size:40px;";
+  probe.innerHTML = ["--font-display", "--font-mono", "--font-body"].map((f) => `<span style="font-family:var(${f});font-weight:700">KALININGRAD 0123</span>`).join("");
+  document.body.appendChild(probe);
+  const fontKey = () => [...probe.children].map((s) => s.offsetWidth).join(",");
+  let builtKey = null;
+  // Called by the renderer for every frame (ms since start). Draw purely from `ms`: no timers, no rAF.
+  window.bkSeek = (ms) => {
+    if (fontKey() !== builtKey) { builtKey = fontKey(); build(); }
+    rise(document.getElementById("kicker"), ease(ms / 500));
+    rise(document.getElementById("title"), ease((ms - 120) / 600), 40);
+    mapBox.style.opacity = ease((ms - 250) / 600);
+    S.gMarked.setAttribute("opacity", ease((ms - 700) / 600));
+    S.areas.forEach((a) => a.g.setAttribute("opacity", a.hidden ? 0 : ease((ms - 900) / 600)));
+    S.pins.forEach(({ x, y, g }, i) => {
+      const k = clamp01((ms - T_PINS - i * PIN_GAP) / 320);
+      const s = k <= 0 ? 0 : 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2); // ease-out-back pop
+      g.setAttribute("transform", `translate(${x},${y}) scale(${s})`);
+      S.pinLabels[i].g.setAttribute("opacity", ease((ms - T_PINS - i * PIN_GAP - 150) / 350));
+    });
+    S.rings.forEach(({ c, deg, fill, line, blk }, i) => {
+      const t0 = T_DRAW + i * DRAW_GAP;
+      const k = easeIO((ms - t0) / GROW);
+      if (k <= 0) { fill.setAttribute("d", ""); line.setAttribute("d", ""); }
+      else {
+        const d = S.path(d3.geoCircle().center(c).radius(deg * k).precision(0.4)());
+        fill.setAttribute("d", d); line.setAttribute("d", d);
+      }
+      blk.g.setAttribute("opacity", ease((ms - t0 - GROW + 250) / 400));
+    });
+    S.routes.forEach(({ line, L, s0, s1, head, blk }, i) => {
+      const t0 = T_DRAW + (RINGS.length + i) * DRAW_GAP;
+      const k = easeIO((ms - t0) / ROUTE);
+      const at = s0 + (s1 - s0) * k;
+      line.setAttribute("stroke-dasharray", `0 ${s0} ${at - s0} ${2 * L + 10}`);
+      const p1 = line.getPointAtLength(at), p0 = line.getPointAtLength(Math.max(0, at - 2));
+      head.setAttribute("transform", `translate(${p1.x},${p1.y}) rotate(${Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI})`);
+      head.setAttribute("opacity", k > 0.01 ? 1 : 0);
+      if (blk) blk.g.setAttribute("opacity", ease((ms - t0 - ROUTE + 200) / 400));
+    });
+    if (S.scale) S.scale.setAttribute("opacity", ease((ms - END + 900) / 500));
+    document.getElementById("source").style.opacity = ease((ms - END + 900) / 500);
+  };
+  window.bkSeek(1e9); // finished state when the file is opened in a normal browser
+</script>
+</body>
+</html>

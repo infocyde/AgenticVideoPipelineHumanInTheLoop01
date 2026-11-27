@@ -1,7 +1,8 @@
 // Persistent broadcast "chrome": film grain, scanlines, vignette, glitch cuts, top bar, ticker, captions.
-import React from "react";
+import React, { useMemo } from "react";
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { clamp, useEpisode, useTheme } from "../context";
+import { keywordFlags } from "../lib/captionStyle";
 import { captionsHidden } from "../lib/resolve";
 import { activeChunk, FPS } from "../lib/timing";
 import { SPLIT } from "../scenes/SplitSegment";
@@ -175,11 +176,22 @@ export const Ticker: React.FC = () => {
 /** Where captions sit; the vertical (Shorts) format passes its own box. */
 export type CaptionBox = { left: number; right?: number; width?: number; bottom: number; fontSize: number; panel?: boolean };
 
-/** Word-by-word captions from the script's own words; hidden once the outro title slams in. */
+/**
+ * Word-by-word captions from the script's own words; hidden once the outro title slams in. episode.json `captions`
+ * picks the look (`style`: classic, the default; pop; line) and the keywords drawn in the accent (`numbers`, `keywords`).
+ */
 export const Captions: React.FC<{ box?: CaptionBox }> = ({ box: boxProp }) => {
   const frame = useCurrentFrame();
-  const { timeline, theme } = useEpisode();
+  const { episode, timeline, theme } = useEpisode();
   const { colors, fonts, effects } = theme;
+  const style = episode.captions?.style ?? "classic";
+  // The words that take the accent colour: numbers and listed names, when the episode asks for them.
+  const keys = useMemo(() => {
+    const c = episode.captions;
+    if (!c?.numbers && !c?.keywords?.length) return null;
+    const flags = keywordFlags(timeline.words, { numbers: c.numbers, keywords: c.keywords });
+    return new Set(timeline.words.filter((_, i) => flags[i]));
+  }, [episode.captions, timeline.words]);
   const sec = frame / FPS;
   if (sec >= timeline.outro.captionsOff - 0.1 || captionsHidden(timeline, frame)) return null;
   const chunk = activeChunk(timeline.chunks, sec);
@@ -193,24 +205,83 @@ export const Captions: React.FC<{ box?: CaptionBox }> = ({ box: boxProp }) => {
     : { left: 120, right: 120, bottom: 108, fontSize: 54 };
 
   const { panel, ...place } = box;
-  const words = (
-    <>
-      {chunk.words.map((w, i) => {
-        if (sec < w.start - 0.04) return null;
-        const active = sec >= w.start && sec < w.end + 0.05;
-        const pop = interpolate((sec - w.start) * FPS, [0, 4], [0.7, 1], { ...clamp, easing: Easing.out(Easing.back(3)) });
-        return (
-          <span
-            key={i}
-            style={{ display: "inline-block", transform: `scale(${pop})`, color: active ? colors.highlight : colors.text, textShadow: effects.captionShadow }}
-          >
-            {w.word.replace(/[,.;:]$/, "")}
-          </span>
-        );
-      })}
-    </>
-  );
-  const text: React.CSSProperties = { display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0 18px", fontFamily: fonts.body, fontWeight: 800, textTransform: "uppercase", lineHeight: 1.15 };
+  const clean = (w: string) => w.replace(/[,.;:]$/, "");
+  const since = (w: { start: number }) => (sec - w.start) * FPS;
+  const words =
+    style === "pop" ? (
+      // Pop: each word bounces in as it's spoken, the current one on an accent block.
+      <>
+        {chunk.words.map((w, i) => {
+          if (sec < w.start - 0.04) return null;
+          const active = sec >= w.start && sec < w.end + 0.05;
+          const pop = interpolate(since(w), [0, 5], [1.45, 1], { ...clamp, easing: Easing.out(Easing.back(2.6)) });
+          const rise = interpolate(since(w), [0, 4], [18, 0], { ...clamp, easing: Easing.out(Easing.cubic) });
+          return (
+            <span
+              key={i}
+              style={{
+                display: "inline-block",
+                transform: `translateY(${rise}px) scale(${pop})`,
+                color: active ? colors.onAccent : keys?.has(w) ? colors.accent : colors.text,
+                background: active ? colors.accent : "transparent",
+                padding: "0 10px",
+                margin: "0 -10px",
+                borderRadius: 8,
+                textShadow: active ? "none" : effects.captionShadow,
+              }}
+            >
+              {clean(w.word)}
+            </span>
+          );
+        })}
+      </>
+    ) : style === "line" ? (
+      // Line: the whole phrase shows as written, the words not yet spoken dimmed, the current one underlined.
+      <>
+        {chunk.words.map((w, i) => {
+          const said = sec >= w.start - 0.04;
+          const active = sec >= w.start && sec < w.end + 0.05;
+          return (
+            <span
+              key={i}
+              style={{
+                display: "inline-block",
+                color: keys?.has(w) ? colors.accent : colors.text,
+                opacity: said ? 1 : 0.5,
+                textShadow: effects.captionShadow,
+                boxShadow: active ? `inset 0 -6px 0 ${colors.accent}` : "none",
+              }}
+            >
+              {clean(w.word)}
+            </span>
+          );
+        })}
+      </>
+    ) : (
+      <>
+        {chunk.words.map((w, i) => {
+          if (sec < w.start - 0.04) return null;
+          const active = sec >= w.start && sec < w.end + 0.05;
+          const pop = interpolate(since(w), [0, 4], [0.7, 1], { ...clamp, easing: Easing.out(Easing.back(3)) });
+          return (
+            <span
+              key={i}
+              style={{ display: "inline-block", transform: `scale(${pop})`, color: active ? colors.highlight : keys?.has(w) ? colors.accent : colors.text, textShadow: effects.captionShadow }}
+            >
+              {clean(w.word)}
+            </span>
+          );
+        })}
+      </>
+    );
+  // Line style: the phrase rises in as a whole when it starts, in sentence case and a slightly lighter weight.
+  const lineIn = style === "line" ? interpolate((sec - chunk.start) * FPS, [-1.5, 3], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) }) : 1;
+  const text: React.CSSProperties =
+    style === "line"
+      ? { display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0 14px", fontFamily: fonts.body, fontWeight: 700, lineHeight: 1.18, fontSize: Math.round(box.fontSize * 0.94), opacity: lineIn, transform: `translateY(${(1 - lineIn) * 12}px)` }
+      : style === "pop"
+        ? { display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0 20px", fontFamily: fonts.body, fontWeight: 800, textTransform: "uppercase", lineHeight: 1.2, fontSize: Math.round(box.fontSize * 1.08) }
+        : { display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0 18px", fontFamily: fonts.body, fontWeight: 800, textTransform: "uppercase", lineHeight: 1.15 };
   // panel: the words sit on a small paper pill instead of needing a wash over the picture (Shorts).
   if (panel)
     return (

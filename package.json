@@ -38,6 +38,7 @@
     "yt-trends": "tsx scripts/yt-trends.ts",
     "stock": "tsx scripts/stock.ts",
     "grok": "tsx scripts/grok.ts",
+    "flyover-check": "tsx scripts/flyover-check.ts",
     "lipsync": "tsx scripts/lipsync.ts",
     "upscale": "tsx scripts/upscale.ts",
     "costs": "tsx scripts/costs.ts",

@@ -6,7 +6,7 @@ import { AbsoluteFill, Easing, interpolate, Sequence, useCurrentFrame } from "re
 import type { BackdropVisual } from "../../components/Backdrop";
 import { fitLines, useFontsReady } from "../../components/Headline";
 import { clamp, useEpisode, useTheme } from "../../context";
-import type { ResolvedSegment, ResolvedStat } from "../../lib/resolve";
+import { moveOf, type ResolvedSegment, type ResolvedStat, type VisualMove } from "../../lib/resolve";
 import { MAP_EXIT, MAP_GLITCH, MAP_SLIDE, segmentOffset, toFrame } from "../../lib/timing";
 import type { MapFocus } from "../../schema";
 import { DotMap } from "./DotMap";
@@ -334,8 +334,8 @@ export const TopFrame: React.FC = () => {
 
 // ------------------------------------------------------------------------------------------------ the scene
 
-export const visualsOf = (list: { name: string; asset: BackdropVisual["asset"] | null; note?: string; grade?: boolean; at: number }[], from: number): BackdropVisual[] =>
-  list.flatMap((v, i) => (v.asset ? [{ name: v.name, asset: v.asset, note: v.note, grade: v.grade, from: i === 0 ? 0 : toFrame(v.at) - from }] : []));
+export const visualsOf = (list: ({ name: string; asset: BackdropVisual["asset"] | null; note?: string; grade?: boolean; at: number } & VisualMove)[], from: number): BackdropVisual[] =>
+  list.flatMap((v, i) => (v.asset ? [{ name: v.name, asset: v.asset, note: v.note, grade: v.grade, ...moveOf(v), from: i === 0 ? 0 : toFrame(v.at) - from }] : []));
 
 export const FrontierSegment: React.FC<{ s: ResolvedSegment; slam: boolean }> = ({ s, slam }) => {
   const frame = useCurrentFrame();

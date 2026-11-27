@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { feature } from "topojson-client";
-import { type Issue, resolveVisual } from "../../src/kit/lib/resolve.ts";
+import { type Issue, longLayoutOf, resolveVisual } from "../../src/kit/lib/resolve.ts";
 import { youtubeAttributions } from "../../src/kit/lib/attribution.ts";
+import { missingKeywords } from "../../src/kit/lib/captionStyle.ts";
 import { sfxCues } from "../../src/kit/lib/sfx.ts";
 import { norm } from "../../src/kit/lib/timing.ts";
 import { isYouTubeUrl } from "../../src/kit/lib/youtube.ts";
-import { AI_LICENSE, type AssetManifest, assetsSchema, type Credit, creditSchema, isTextSection, LICENSES, OWN_LICENSE, PRESS_LICENSE, STOCK_LICENSE, XPOST_LICENSE } from "../../src/kit/schema.ts";
+import { AI_LICENSE, type AssetManifest, assetsSchema, type Credit, creditSchema, isTextSection, LICENSES, type Scene, OWN_LICENSE, PRESS_LICENSE, STOCK_LICENSE, XPOST_LICENSE } from "../../src/kit/schema.ts";
 import { AI_FOOTAGE_NOTE, GROK_PROVIDER } from "./grok.ts";
 import { lipsyncClip } from "./lipsync.ts";
 import { layoutOf } from "../../src/kit/themes/ids.ts";
@@ -57,6 +58,61 @@ export const LIMITS = {
   splitPanels: 3,
   // spatial-layout themes (frontier): metric tiles, 3 visible at a time
   spatialStats: 6,
+  // long-Short chapter layouts (`layout`): quote card, split labels, document caption
+  quoteText: 140,
+  quoteBy: 64,
+  splitLabel: 24,
+  highlightCaption: 60,
+};
+
+/** The long-Short chapter layouts (`layout`, `quote`, `highlight`, a visual's `label`): what's missing, too long or ignored. */
+export const longLayoutIssues = (s: Scene, w: string, long: boolean, themeLayout: string): Issue[] => {
+  const issues: Issue[] = [];
+  const err = (where: string, msg: string) => issues.push({ level: "error", where, msg });
+  const warn = (where: string, msg: string) => issues.push({ level: "warning", where, msg });
+  const tooLong = (where: string, text: string, max: number) => {
+    if (text.length > max) err(where, `"${text}" is ${text.length} characters; keep it ≤ ${max} so it fits`);
+  };
+  const layout = longLayoutOf(s);
+  const chosen = s.layout !== undefined && s.layout !== "window" && s.layout !== "full";
+  if (chosen && (!long || themeLayout === "spatial")) {
+    warn(`${w}.layout`, `"${s.layout}" is a long-Short chapter layout; ${!long ? "this video isn't a long Short" : "the frontier theme has its own Short scenes"}, so it's ignored`);
+    return issues;
+  }
+  if (!long) return issues;
+  const labels = s.visuals.map((v, k) => ({ v, k })).filter(({ v }) => v.label !== undefined);
+  if (layout !== "split") labels.forEach(({ k }) => warn(`${w}.visuals[${k}].label`, "labels are only drawn by the 'split' layout; ignored"));
+  if (s.quote && layout !== "quote") warn(`${w}.quote`, "only the 'quote' layout shows a quote; ignored");
+  if (s.highlight && layout !== "document") warn(`${w}.highlight`, "only the 'document' layout draws a highlight; ignored");
+  const text = isTextSection(s);
+  if (text && s.body && (layout === "photo" || layout === "split" || layout === "quote")) warn(`${w}.body`, `the '${layout}' layout shows the heading only; the body is not drawn`);
+  if (layout === "quote") {
+    if (!s.quote) err(`${w}.quote`, "a 'quote' chapter needs `quote` (text, by, cue)");
+    else {
+      tooLong(`${w}.quote.text`, s.quote.text, LIMITS.quoteText);
+      if (!s.quote.by?.trim()) err(`${w}.quote.by`, "a quote needs its attribution (who said it, and their role), e.g. 'MARIA ZAKHAROVA, RUSSIAN FOREIGN MINISTRY SPOKESWOMAN'");
+      else tooLong(`${w}.quote.by`, s.quote.by, LIMITS.quoteBy);
+      if (/^["\u201C\u201D']|["\u201C\u201D']$/.test(s.quote.text.trim())) warn(`${w}.quote.text`, "leave out the quote marks; the card draws its own");
+    }
+    if (!s.visuals.length) warn(`${w}.visuals`, "no photo: the quote card shows the speaker's photo (face whole) above the quote");
+    if (!text && s.stats.length) warn(`${w}.stats`, "the 'quote' layout doesn't show stats; they're ignored");
+  }
+  if (layout === "split") {
+    if (s.visuals.length < 2) err(`${w}.visuals`, `a 'split' chapter shows two visuals side by side or stacked; it has ${s.visuals.length}`);
+    if (s.visuals.length > 2) warn(`${w}.visuals`, `a 'split' chapter shows its first two visuals; the other ${s.visuals.length - 2} are ignored`);
+    labels.forEach(({ v, k }) => tooLong(`${w}.visuals[${k}].label`, v.label!, LIMITS.splitLabel));
+  }
+  if (layout === "document") {
+    if (!s.highlight) warn(`${w}.highlight`, "a 'document' chapter without `highlight` is just a card; give the region to highlight and its cue");
+    else {
+      const [x, y, bw, bh] = s.highlight.box;
+      if (bw <= 0 || bh <= 0) err(`${w}.highlight.box`, "width and height must be more than 0");
+      if (x + bw > 1.001 || y + bh > 1.001) err(`${w}.highlight.box`, `[${s.highlight.box.join(", ")}] runs off the picture (x + w and y + h must be ≤ 1)`);
+      if (s.highlight.caption) tooLong(`${w}.highlight.caption`, s.highlight.caption, LIMITS.highlightCaption);
+    }
+    if (!s.visuals.length) err(`${w}.visuals`, "a 'document' chapter highlights its first visual (a document screenshot); it has none");
+  }
+  return issues;
 };
 
 type Credits = { entries: Credit[]; issues: Issue[] };
@@ -384,7 +440,7 @@ export const runCheck = (slug: string): Issue[] => {
       if (s.stats.length === 0) warn(`${w}.stats`, "no stats; the row of metric tiles under the window stays empty");
     } else {
       if (s.stats.length > 2) warn(`${w}.stats`, `${s.stats.length} stats; 1–2 per segment reads best`);
-      if (s.stats.length === 0) warn(`${w}.stats`, "no stats; the left column will be just the headline");
+      if (s.stats.length === 0 && !(ep.long && s.layout === "quote")) warn(`${w}.stats`, "no stats; the left column will be just the headline");
     }
     s.visuals.forEach((v, k) => v.note && long(`${w}.visuals[${k}].note`, v.note, LIMITS.note));
     if (asked) {
@@ -395,6 +451,13 @@ export const runCheck = (slug: string): Issue[] => {
     }
     if (s.emphasis !== "top" && ep.format === "countdown" && i === lastItem) warn(`${w}.emphasis`, 'the #1 segment usually gets emphasis: "top"');
   });
+  ep.segments.forEach((s, i) => issues.push(...longLayoutIssues(s, `segments[${i}]`, !!ep.long, layout)));
+  // Caption look and keywords (episode.json `captions`).
+  if (ep.captions) {
+    const own = ep.theme === "frontier" || ep.theme === "asked-claude";
+    if (own) warn("captions", `the ${ep.theme} theme draws its own captions; \`captions\` (style, numbers, keywords) is ignored`);
+    if (d.timeline) missingKeywords(d.timeline.words, ep.captions.keywords).forEach((k) => warn("captions.keywords", `"${k}" is never spoken in the voiceover, so it never lights up (check the spelling against voiceover.txt)`));
+  }
   ep.coldOpen.beats.forEach((b, i) => {
     const w = `coldOpen.beats[${i}]`;
     if (b.map) long(`${w}.stamp`, `${b.stamp} ${b.accent ?? ""}`.trim(), LIMITS.everyFront);

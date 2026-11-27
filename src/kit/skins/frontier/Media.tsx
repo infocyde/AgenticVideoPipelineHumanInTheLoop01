@@ -2,7 +2,7 @@
 // full-bleed under text. Visuals cut on their cues with the light sweep instead of the shared glitch cut.
 import React from "react";
 import { AbsoluteFill, Img, interpolate, Loop, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
-import type { BackdropVisual } from "../../components/Backdrop";
+import { type BackdropVisual, MotionMove } from "../../components/Backdrop";
 import { SourceTag } from "../../components/SourceTag";
 import { useTheme } from "../../context";
 import type { Asset } from "../../lib/resolve";
@@ -18,25 +18,30 @@ const Drift: React.FC<{ frames: number; seed: number; children: React.ReactNode 
   return <AbsoluteFill style={{ transform: `scale(${s}) translateX(${x}px)` }}>{children}</AbsoluteFill>;
 };
 
-const Layer: React.FC<{ asset: Asset; frames: number; seed: number }> = ({ asset, frames, seed }) => {
+/** No drift: the picture as it is (MotionMove moves it). */
+const Hold: React.FC<{ frames: number; seed: number; children: React.ReactNode }> = ({ children }) => <AbsoluteFill>{children}</AbsoluteFill>;
+
+/** `still`: no drift (a visual with its own `motion` is moved by MotionMove instead). */
+const Layer: React.FC<{ asset: Asset; frames: number; seed: number; still?: boolean }> = ({ asset, frames, seed, still = false }) => {
   const { backdrop } = useTheme();
   const style: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover", filter: backdrop.filter };
+  const Move = still ? Hold : Drift;
   if (asset.kind === "image") {
     return (
-      <Drift frames={frames} seed={seed}>
+      <Move frames={frames} seed={seed}>
         <Img src={staticFile(asset.file)} style={style} />
-      </Drift>
+      </Move>
     );
   }
   // Same rule as the shared backdrop: slow a short clip to at most half speed to fill the slot, then loop.
   const rate = Math.max(0.5, Math.min(1, asset.duration / (frames / FPS)));
   const loopFrames = Math.max(1, Math.floor(((asset.duration - 0.1) / rate) * FPS));
   return (
-    <Drift frames={frames} seed={seed}>
+    <Move frames={frames} seed={seed}>
       <Loop durationInFrames={loopFrames}>
         <OffthreadVideo src={staticFile(asset.file)} muted playbackRate={rate} style={style} />
       </Loop>
-    </Drift>
+    </Move>
   );
 };
 
@@ -66,7 +71,13 @@ export const MediaStack: React.FC<{ visuals: BackdropVisual[]; durationInFrames:
         return (
           <Sequence key={i} from={from} durationInFrames={slot} layout="none">
             <AbsoluteFill>
-              <Layer asset={v.asset} frames={slot} seed={seed + i} />
+              {v.motion ? (
+                <MotionMove move={v} frames={slot}>
+                  <Layer asset={v.asset} frames={slot} seed={seed + i} still />
+                </MotionMove>
+              ) : (
+                <Layer asset={v.asset} frames={slot} seed={seed + i} />
+              )}
             </AbsoluteFill>
             {tint && <AbsoluteFill style={{ background: colors.accentDeep, mixBlendMode: backdrop.tintBlend, opacity: backdrop.tintOpacity }} />}
             {v.note && (

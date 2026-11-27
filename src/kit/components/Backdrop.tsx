@@ -1,7 +1,8 @@
 import React from "react";
 import { AbsoluteFill, Img, interpolate, Loop, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { useTheme } from "../context";
-import type { Asset } from "../lib/resolve";
+import type { Asset, VisualMove } from "../lib/resolve";
+import { shotMotion } from "../lib/shotMotion";
 import { FPS } from "../lib/timing";
 import { tagChannel } from "../lib/youtube";
 import { GlitchCut } from "./Chrome";
@@ -11,7 +12,7 @@ import { SourceTag } from "./SourceTag";
  * `grade: false` skips the theme filter and tint for this visual (an explainer or infographic already drawn in the theme).
  * `panel` true/false forces or refuses the framed panel; unset, infographics get one when the Backdrop has `panels`.
  */
-export type BackdropVisual = { name: string; asset: Asset; note?: string; grade?: boolean; panel?: boolean; from: number };
+export type BackdropVisual = { name: string; asset: Asset; note?: string; grade?: boolean; panel?: boolean; from: number } & VisualMove;
 
 /**
  * Framed panel for an infographic or explainer (16:9), beside the text: on the right, or on the left with `mirror`.
@@ -21,6 +22,9 @@ export const PANEL = { width: 1104, height: 621, inset: 96, top: 168 };
 const FOCUS_WIDTH = 1320;
 const FOCUS_TOP = 130;
 
+/** The frame a move is computed in; MotionMove turns its slide into percent, so any frame size works. */
+const MOTION_FRAME = { width: 1920, height: 1080 };
+
 export const KenBurns: React.FC<{ frames: number; seed: number; children: React.ReactNode }> = ({ frames, seed, children }) => {
   const frame = useCurrentFrame();
   const s = interpolate(frame, [0, frames], [1.06, 1.18]);
@@ -28,12 +32,51 @@ export const KenBurns: React.FC<{ frames: number; seed: number; children: React.
   return <AbsoluteFill style={{ transform: `scale(${s}) translateX(${x}px)` }}>{children}</AbsoluteFill>;
 };
 
-const VisualLayer: React.FC<{ asset: Asset; frames: number; seed: number; grade: boolean; still?: boolean }> = ({ asset, frames, seed, grade, still = false }) => {
+/**
+ * A visual's camera move (episode.json `motion`, with `focus` and `crop`) over its slot of `frames`. Fills its parent, at
+ * any size (the composition, a card, a window): the slide is in percent of the frame, so the picture always covers it.
+ */
+export const MotionMove: React.FC<{ move: VisualMove; frames: number; children: React.ReactNode }> = ({ move, frames, children }) => {
+  const frame = useCurrentFrame();
+  if (!move.motion) return <AbsoluteFill>{children}</AbsoluteFill>;
+  const m = shotMotion(move.motion, frame / Math.max(1, frames), { frame, focus: move.focus, crop: move.crop, size: MOTION_FRAME });
+  return (
+    <AbsoluteFill
+      style={{
+        transform: `translate(${(m.x / MOTION_FRAME.width) * 100}%, ${(m.y / MOTION_FRAME.height) * 100}%) scale(${m.scale}) rotate(${m.rotate}deg)`,
+        transformOrigin: `${m.origin[0] * 100}% ${m.origin[1] * 100}%`,
+        filter: m.blur > 0 ? `blur(${m.blur}px)` : undefined,
+      }}
+    >
+      {children}
+    </AbsoluteFill>
+  );
+};
+
+/** How a visual arrives after the one before it: the kit's glitch (default), a hard cut, or a white flash. */
+export const ArrivalCut: React.FC<{ transition?: VisualMove["transition"]; seed: number }> = ({ transition = "glitch", seed }) => {
+  const frame = useCurrentFrame();
+  if (transition === "cut") return null;
+  if (transition === "flash") return <AbsoluteFill style={{ background: "#fff", opacity: interpolate(frame, [0, 4], [0.9, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }} />;
+  return <GlitchCut seed={seed} />;
+};
+
+const VisualLayer: React.FC<{ asset: Asset; frames: number; seed: number; grade: boolean; still?: boolean; motion?: VisualMove }> = ({ asset, frames, seed, grade, still = false, motion }) => {
   const { backdrop } = useTheme();
   const style: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover", filter: grade ? backdrop.filter : "none" };
-  // `still`: no Ken Burns drift (a panel shows the whole graphic, edge to edge).
+  // `still`: no Ken Burns drift (a panel shows the whole graphic, edge to edge). A `motion` replaces the drift.
   const move = (node: React.ReactNode) =>
-    still ? <AbsoluteFill>{node}</AbsoluteFill> : <KenBurns frames={frames} seed={seed}>{node}</KenBurns>;
+    still ? (
+      <AbsoluteFill>{node}</AbsoluteFill>
+    ) : motion?.motion ? (
+      <MotionMove move={motion} frames={frames}>
+        {node}
+      </MotionMove>
+    ) : (
+      <KenBurns frames={frames} seed={seed}>
+        {node}
+      </KenBurns>
+    );
   if (asset.kind === "image") {
     return move(<Img src={staticFile(asset.file)} style={style} />);
   }
@@ -122,7 +165,7 @@ export const Backdrop: React.FC<{ visuals: BackdropVisual[]; durationInFrames: n
               <PanelLayer asset={v.asset} frames={slot} seed={seed + i} mirror={mirror} focus={panelFocus} />
             ) : (
               <AbsoluteFill>
-                <VisualLayer asset={v.asset} frames={slot} seed={seed + i} grade={v.grade !== false} />
+                <VisualLayer asset={v.asset} frames={slot} seed={seed + i} grade={v.grade !== false} motion={v} />
               </AbsoluteFill>
             )}
             {v.grade !== false && !inPanel(v) && <AbsoluteFill style={{ background: colors.accentDeep, mixBlendMode: backdrop.tintBlend, opacity: backdrop.tintOpacity }} />}
@@ -145,7 +188,7 @@ export const Backdrop: React.FC<{ visuals: BackdropVisual[]; durationInFrames: n
               </div>
             )}
             {channel && <SourceTag channel={channel} inset={tagInset} top={tagTop} size={tagSize} maxWidth={tagMaxWidth} side={mirror ? "left" : "right"} />}
-            {i > 0 && <GlitchCut seed={seed * 7 + i} />}
+            {i > 0 && <ArrivalCut transition={v.transition} seed={seed * 7 + i} />}
           </Sequence>
         );
       })}

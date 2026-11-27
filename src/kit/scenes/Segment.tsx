@@ -5,7 +5,7 @@ import { LocatorCard, NumberSlam, StatCard } from "../components/Cards";
 import { Headline } from "../components/Headline";
 import { WorldMap } from "../components/WorldMap";
 import { clamp, useEpisode } from "../context";
-import type { ResolvedSegment } from "../lib/resolve";
+import { moveOf, type ResolvedSegment } from "../lib/resolve";
 import { HEIGHT, MAP_EXIT, MAP_GLITCH, MAP_SLIDE, segmentOffset, TEXT_SHRINK, toFrame, WIDTH } from "../lib/timing";
 
 /** One countdown/list item: b-roll, number badge, region, headline, cue-timed stats and the locator map. */
@@ -51,7 +51,7 @@ export const Segment: React.FC<{ s: ResolvedSegment; slam: boolean }> = ({ s, sl
   const alarmPulse = isTop ? (Math.sin(frame / 4) + 1) / 2 : 0;
 
   const visuals: BackdropVisual[] = s.visuals.flatMap((v, i) =>
-    v.asset ? [{ name: v.name, asset: v.asset, note: v.note, grade: v.grade, panel: v.panel, from: i === 0 ? 0 : toFrame(v.at) - s.from }] : [],
+    v.asset ? [{ name: v.name, asset: v.asset, note: v.note, grade: v.grade, panel: v.panel, ...moveOf(v), from: i === 0 ? 0 : toFrame(v.at) - s.from }] : [],
   );
   const pad = (n: number) => String(n).padStart(2, "0");
 

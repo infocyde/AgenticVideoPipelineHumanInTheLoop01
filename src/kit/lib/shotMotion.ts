@@ -1,5 +1,6 @@
-// Camera moves for music-video shots (`motion` in episode.json). Pure: progress through the shot in, a CSS transform out.
-// Every move keeps the picture over the whole frame, so no edge ever shows.
+// Camera moves for music-video shots and episode visuals (`motion` in episode.json). Pure: progress through the shot in, a
+// CSS transform out. Every move keeps the picture over the whole frame, so no edge ever shows. Pixel offsets are for a
+// frame of `size` (1920x1080 by default: a vertical Short or a long-Short card passes its own).
 
 export const SHOT_MOTIONS = [
   "zoom-in",
@@ -18,8 +19,8 @@ export const SHOT_MOTIONS = [
 ] as const;
 export type ShotMotion = (typeof SHOT_MOTIONS)[number];
 
-const W = 1920;
-const H = 1080;
+const W0 = 1920;
+const H0 = 1080;
 /** How far a zoom and a push-in travel, as a multiple of the starting scale. */
 const ZOOM = 1.3;
 const PUSH = 1.55;
@@ -34,7 +35,7 @@ const RACK_BLUR = 14;
 
 export type MotionFrame = {
   scale: number;
-  /** Pixels at 1920x1080, applied after the scale. */
+  /** Pixels at the frame `size`, applied after the scale. */
   x: number;
   y: number;
   /** Degrees. */
@@ -54,9 +55,11 @@ const within = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, 
 export const shotMotion = (
   move: ShotMotion,
   progress: number,
-  opts: { frame: number; focus?: [number, number]; crop?: number },
+  opts: { frame: number; focus?: [number, number]; crop?: number; size?: { width: number; height: number } },
 ): MotionFrame => {
   const p = clamp01(progress);
+  const W = opts.size?.width ?? W0;
+  const H = opts.size?.height ?? H0;
   const crop = opts.crop ?? 1;
   const origin = opts.focus ?? ([0.5, 0.5] as [number, number]);
   const still = { x: 0, y: 0, rotate: 0, blur: 0, origin };

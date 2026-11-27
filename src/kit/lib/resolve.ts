@@ -1,6 +1,6 @@
 // Resolve an episode's spoken cues against the aligned words into absolute times.
 // Pure (no Remotion imports): the composition renders from this, and `npm run check` reports its issues.
-import { type AssetManifest, type Beat, type Episode, isTextSection, type OutroLine, type Pin, type Segment, type SegmentVisual, type Stat, type TextSection, type Timing, type Word } from "../schema";
+import { type AssetManifest, type Beat, type Episode, isTextSection, type LongLayout, type OutroLine, type Pin, type Segment, type SegmentVisual, type Stat, type TextSection, type Timing, type Word } from "../schema";
 import { captionChunks, type Chunk, findPhrase, FPS, LEAD, TAIL, toFrame } from "./timing";
 
 export type Issue = { level: "error" | "warning"; where: string; msg: string };
@@ -10,7 +10,14 @@ type AssetSize = { width?: number; height?: number };
 export type Asset = ({ kind: "clip"; file: string; duration: number; attribution?: string; infographic?: boolean } | { kind: "image"; file: string; infographic?: boolean }) & AssetSize;
 const sizeOf = (m: AssetSize): AssetSize => (m.width && m.height ? { width: m.width, height: m.height } : {});
 
-export type ResolvedVisual = { name: string; note?: string; grade?: boolean; panel?: boolean; at: number; asset: Asset | null };
+/** A visual's camera move and how it arrives (episode.json `motion`, `focus`, `crop`, `transition`). */
+export type VisualMove = Pick<SegmentVisual, "motion" | "focus" | "crop" | "transition">;
+export const moveOf = (v: VisualMove): VisualMove => ({ motion: v.motion, focus: v.focus, crop: v.crop, transition: v.transition });
+export type ResolvedVisual = { name: string; note?: string; grade?: boolean; panel?: boolean; label?: string; at: number; asset: Asset | null } & VisualMove;
+
+/** A chapter's long-Short layout (episode.json `layout`); a text section's frontier values ('window', 'full') count as 'card'. */
+export const longLayoutOf = (seg: { layout?: string }): LongLayout =>
+  seg.layout === "photo" || seg.layout === "split" || seg.layout === "quote" || seg.layout === "document" ? seg.layout : "card";
 export type ResolvedStat = Stat & { at: number };
 export type ResolvedSegment = {
   /** Position in episode.segments (text sections included), as used in issue paths like `segments[3]`. */
@@ -27,6 +34,9 @@ export type ResolvedSegment = {
   visuals: ResolvedVisual[];
   /** `exitAt` cue time in seconds, when set. */
   exitAt?: number;
+  /** Long Shorts: `quote.cue` and `highlight.cue` times in seconds, when set. */
+  quoteAt?: number;
+  highlightAt?: number;
 };
 /** A text section (`kind: "text"`): no number, no stats or map; same timing fields as a segment. */
 export type ResolvedText = {
@@ -42,6 +52,8 @@ export type ResolvedText = {
   textAt?: number;
   tuckAt?: number;
   exitAt?: number;
+  quoteAt?: number;
+  highlightAt?: number;
 };
 export type ResolvedBeat = { beat: Beat; start: number; end: number; asset: Asset | null };
 
@@ -197,23 +209,37 @@ export const resolveEpisode = (ep: Episode, timing: Timing, assets: AssetManifes
     const what = isTextSection(seg) ? "section" : "segment";
 
     let vFrom = lo;
+    const layout = longLayoutOf(seg);
     const resolveVisuals = (list: SegmentVisual[]) =>
       list.map((v, k) => {
         const asset = resolveVisual(assets, v.name);
+        // (A long Short's 'photo' layout aims its crop with `focus` alone.)
+        if ((v.crop || (v.focus && !(ep.long && layout === "photo"))) && !v.motion) err(`${where}.visuals[${k}]`, `${quote(v.name)}: focus and crop need a motion`);
         if (!asset) err(`${where}.visuals[${k}]`, `visual ${quote(v.name)} not found in clips/ or images/ (run \`npm run assets -- ${ep.slug}\` after adding files)`);
         if (k === 0) {
           if (v.cue) issues.push({ level: "warning", where: `${where}.visuals[0].cue`, msg: `the first visual always starts with the ${what}; its cue is ignored` });
-          return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, at: start, asset };
+          return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, label: v.label, ...moveOf(v), at: start, asset };
         }
+        // A long Short's split chapter may show its second card with the first.
+        if (!v.cue && k === 1 && ep.long && layout === "split") return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, label: v.label, ...moveOf(v), at: start, asset };
         if (!v.cue) {
           err(`${where}.visuals[${k}].cue`, `visual ${quote(v.name)} needs a cue (the spoken phrase it cuts on)`);
-          return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, at: start + ((end - start) * k) / list.length, asset };
+          return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, label: v.label, ...moveOf(v), at: start + ((end - start) * k) / list.length, asset };
         }
         const m = findPhrase(words, v.cue, vFrom, hi);
         if (!m) err(`${where}.visuals[${k}].cue`, `${quote(v.cue)} not found inside ${what} "${seg.marker}"${k > 1 ? " after the previous visual cue" : ""}`);
         else vFrom = m.endIndex;
-        return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, at: m?.start ?? start + ((end - start) * k) / list.length, asset };
+        return { name: v.name, note: v.note, grade: v.grade, panel: v.panel, label: v.label, ...moveOf(v), at: m?.start ?? start + ((end - start) * k) / list.length, asset };
       });
+    // Long Shorts: the quote and the document highlight land on their own cues inside the chapter.
+    const longCue = (field: "quote" | "highlight") => {
+      const phrase = seg[field]?.cue;
+      if (!phrase) return undefined;
+      const m = findPhrase(words, phrase, lo, hi);
+      if (!m) err(`${where}.${field}.cue`, `${quote(phrase)} not found inside ${what} "${seg.marker}"`);
+      return m?.start ?? start + 1;
+    };
+    const longCues = { quoteAt: longCue("quote"), highlightAt: longCue("highlight") };
 
     const base = { index: i, start, markerEnd: hit?.end ?? start + 0.6, end, from: toFrame(start - LEAD), to: toFrame(end - LEAD) };
     if (isTextSection(seg)) {
@@ -225,7 +251,7 @@ export const resolveEpisode = (ep: Episode, timing: Timing, assets: AssetManifes
         if (!m) err(`${where}.${field}`, `${quote(phrase)} not found inside section "${seg.marker}"`);
         return m?.start;
       };
-      texts.push({ ...base, seg, visuals, textAt: cueIn("textAt"), tuckAt: cueIn("tuckAt"), exitAt: cueIn("exitAt") });
+      texts.push({ ...base, seg, visuals, textAt: cueIn("textAt"), tuckAt: cueIn("tuckAt"), exitAt: cueIn("exitAt"), ...longCues });
       return;
     }
 
@@ -242,7 +268,7 @@ export const resolveEpisode = (ep: Episode, timing: Timing, assets: AssetManifes
       if (!m) err(`${where}.exitAt`, `${quote(seg.exitAt)} not found inside segment "${seg.marker}"`);
       exitAt = m?.start;
     }
-    segments.push({ ...base, num: segmentNum(ep, i), seg, stats, visuals: resolveVisuals(seg.visuals), exitAt });
+    segments.push({ ...base, num: segmentNum(ep, i), seg, stats, visuals: resolveVisuals(seg.visuals), exitAt, ...longCues });
   });
 
   [...segments, ...texts].forEach((s) => {

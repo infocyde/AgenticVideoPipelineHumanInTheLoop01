@@ -1,0 +1,327 @@
+<!doctype html>
+<!--
+  Brief Kit infographic: globe. An orthographic globe that turns slowly to a point, with optional orbit shells
+  (rings of moving satellite dots, for space stories), labelled pins and a column of key numbers beside it.
+  Copy to episodes/<slug>/infographics/<name>.html, edit the EXAMPLE DATA block, <title>, <meta name="sources"> and the
+  source line, then:
+    npm run infographic -- <slug> <name> [--size 1200x850 for long Shorts] [--seconds 12] [--still]
+  Map data: <meta name="bk-geo" content="countries-110m"> makes the renderer inline the repo's own Natural Earth outlines
+  (world-atlas, public domain) and d3-geo, so it needs no network. Keep "Map: Natural Earth" in the sources and the
+  source line. The credit (OWN WORK) is written for you.
+  Rules (infographic skill, "Globe"):
+    - Every number, name and altitude comes from the script or the fact-check log in notes.md (CLAUDE.md rule 2).
+    - Orbits are drawn at their true altitude (ring radius = Earth radius + altitude, to scale with the globe) unless
+      ALT_SCALE > 1, which exaggerates altitude and adds "ALTITUDE NOT TO SCALE" to the source line automatically.
+    - Satellite dots are illustrative: their count is `dots`, not the real number of satellites, so the real number
+      goes in a STATS row or the narration, never implied by the dots. Their speed is not real either (one lap per
+      `lapSeconds`).
+    - Rule 9: the same words and colours for the same act, whichever side's satellites or sites they are.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Starlink in low Earth orbit</title>
+<meta name="sources" content="EXAMPLE: replace with the fact-check's sources; Map: Natural Earth via world-atlas (public domain)">
+<meta name="bk-geo" content="countries-110m">
+<style>
+  :root { --u: 1px; }
+  .safe { position: absolute; left: calc(150 * var(--u)); right: calc(150 * var(--u)); top: calc(96 * var(--u)); bottom: calc(84 * var(--u));
+          display: grid; grid-template-columns: var(--col) 1fr; column-gap: calc(40 * var(--u)); }
+  .text { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .kicker { font-family: var(--font-mono); font-weight: 700; font-size: var(--kicker); letter-spacing: calc(8 * var(--u)); text-transform: uppercase; color: var(--accent);
+            display: flex; align-items: center; gap: calc(18 * var(--u)); opacity: 0; }
+  .kicker::before { content: ""; width: calc(70 * var(--u)); height: calc(4 * var(--u)); background: var(--accent); flex: none; }
+  h1 { font-family: var(--font-display); font-size: var(--title); line-height: .95; margin: calc(12 * var(--u)) 0 calc(30 * var(--u)); text-transform: uppercase;
+       text-shadow: var(--text-shadow); opacity: 0; }
+  .stats { display: flex; flex-direction: column; gap: var(--statGap); flex: 1; min-height: 0; justify-content: center; }
+  .stat { opacity: 0; border-left: calc(6 * var(--u)) solid var(--k); padding-left: calc(22 * var(--u)); }
+  .stat .v { font-family: var(--font-display); font-size: var(--value); line-height: .95; color: var(--k); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stat .l { font-family: var(--font-mono); font-weight: 700; font-size: var(--label); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; color: var(--text); margin-top: calc(8 * var(--u)); line-height: 1.15; }
+  .source { font-family: var(--font-mono); font-size: var(--source); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; color: var(--dim); margin-top: calc(18 * var(--u)); opacity: 0; }
+  .stage { position: relative; min-width: 0; min-height: 0; opacity: 0; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+  .k-accent { --k: var(--accent); } .k-highlight { --k: var(--highlight); } .k-hostile { --k: var(--hostile); } .k-ally { --k: var(--ally); } .k-text { --k: var(--text); }
+  .sea { fill: var(--panel); }
+  .disc { fill: var(--bg); }
+  .land { fill: var(--land); stroke: var(--land-edge); stroke-linejoin: round; }
+  .land.ally { fill: var(--ally-fill); stroke: var(--ally); }
+  .land.hostile { fill: var(--hostile-fill); stroke: var(--hostile); }
+  .grat { fill: none; stroke: var(--graticule); }
+  .limb { fill: none; stroke: var(--line); }
+  .orbit { fill: none; stroke: var(--k); }
+  .sat { fill: var(--k); }
+  .pin { fill: var(--k, var(--pin)); stroke: var(--map-halo); }
+  .pulse { fill: none; stroke: var(--k, var(--pin)); }
+  .mt { paint-order: stroke; stroke: var(--map-halo); stroke-linejoin: round; }
+  .pinLabel { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; fill: var(--map-label); letter-spacing: .06em; }
+  .orbitLabel { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; fill: var(--k); letter-spacing: .08em; }
+</style>
+</head>
+<body>
+<div class="safe">
+  <div class="text">
+    <div class="kicker" id="kicker"></div>
+    <h1 id="title"></h1>
+    <div class="stats" id="stats"></div>
+    <div class="source" id="source">Source: EXAMPLE, replace · Map: Natural Earth</div>
+  </div>
+  <div class="stage" id="stage"><svg id="svg"></svg></div>
+</div>
+
+<script>
+  // ==================== EXAMPLE DATA: replace with figures from the script / fact-check log ====================
+  const GLOBE = {
+    kicker: "In orbit",
+    title: "A shell around the planet",
+    from: [-20, 15],         // view centre at the start [lon, lat]
+    to: [-98, 32],           // where it turns to and stops [lon, lat]
+    ally: [],                // country names as spelled in world-atlas, optional
+    hostile: [],
+  };
+  // Key numbers beside the globe (1-3). value is shown exactly as written (counted up when it's a plain number).
+  const STATS = [
+    { value: "~11,000", label: "Satellites in orbit today", kind: "accent" },
+    { value: "550 KM", label: "Typical altitude", kind: "highlight" },
+  ];
+  // Orbit shells: altKm (true altitude), inclination (deg), planes x perPlane dots (illustrative), lapSeconds per lap.
+  const ORBITS = [
+    { label: "550 KM", altKm: 550, inclination: 53, planes: 12, perPlane: 18, kind: "accent", lapSeconds: 24 },
+  ];
+  // kind: "hostile" | "ally" | "accent" | "highlight". target: true pulses once when the globe arrives.
+  const PINS = [
+    { name: "Starbase, Texas", at: [-97.15, 25.99], kind: "highlight", target: true },
+  ];
+  const ALT_SCALE = 1; // 1 = altitudes to scale. > 1 exaggerates them (the source line then says ALTITUDE NOT TO SCALE).
+  // ============================================================================================================
+
+  const BK = window.BK || { width: 1920, height: 1080, brand: "" };
+  const LS = BK.width < 1500; // long-Short card (1200x850, shown at 0.8x): labels >= 30px, key numbers >= 80px
+  const u = LS ? 1 : Math.min(BK.width / 1920, BK.height / 1080);
+  const SZ = LS
+    ? { kicker: 24, title: 80, source: 22, label: 30, value: 92, pin: 30, col: 470, statGap: 34, dot: 10, minTitle: 66, minValue: 80 }
+    : { kicker: 28 * u, title: 92 * u, source: 22 * u, label: 34 * u, value: 128 * u, pin: 36 * u, col: 640 * u, statGap: 48 * u, dot: 12 * u, minTitle: 72 * u, minValue: 80 * u };
+  const root = document.documentElement.style;
+  root.setProperty("--u", `${u}px`);
+  for (const k of ["kicker", "title", "source", "label", "value", "col", "statGap"]) root.setProperty(`--${k}`, `${SZ[k]}px`);
+  if (LS) document.querySelector(".safe").style.cssText += "left:56px;right:40px;top:52px;bottom:40px;column-gap:24px;";
+  document.getElementById("kicker").textContent = GLOBE.kicker;
+  document.getElementById("title").textContent = GLOBE.title;
+  if (ALT_SCALE > 1) document.getElementById("source").textContent += " · Altitude not to scale";
+  const statEls = STATS.map((s) => {
+    const d = document.createElement("div");
+    d.className = `stat k-${s.kind || "accent"}`;
+    d.innerHTML = `<div class="v"></div><div class="l"></div>`;
+    d.querySelector(".l").textContent = s.label;
+    document.getElementById("stats").appendChild(d);
+    return { s, el: d, v: d.querySelector(".v") };
+  });
+
+  const R_EARTH = 6371.0088;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("svg");
+  const stage = document.getElementById("stage");
+  const el = (tag, attrs = {}, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const ease = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+  const easeIO = (t) => { t = clamp01(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+  const problems = [];
+  const world = window.BK_GEO && (window.BK_GEO["countries-110m"] || window.BK_GEO["countries-50m"]);
+  if (!world) problems.push('no map data: keep <meta name="bk-geo" content="countries-110m"> and render with npm run infographic');
+  const countries = world ? topojson.feature(world, world.objects.countries).features : [];
+  const names = new Set(countries.map((f) => f.properties.name));
+  for (const n of [...GLOBE.ally, ...GLOBE.hostile]) if (world && !names.has(n)) problems.push(`no country "${n}" in world-atlas (spelling?)`);
+  if (problems.length) { console.warn(problems); queueMicrotask(() => { throw new Error(`globe: ${problems.join("; ")}`); }); }
+
+  // Counting up: a plain number ("~11,000", "1,000,000+") counts; anything else ("550 KM", "1 MILLION") just appears.
+  const numParts = (v) => /^([~≈<>]?\s*)(\d[\d,]*)(\+?)$/.exec(v);
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+
+  // ---- fit the text column (only after the fonts load; layout sizes, not transformed rects) ----
+  const textCol = document.querySelector(".text");
+  const fitText = () => {
+    let title = SZ.title, value = SZ.value;
+    const set = () => { root.setProperty("--title", `${title}px`); root.setProperty("--value", `${value}px`); };
+    set();
+    const colW = textCol.clientWidth;
+    const fits = () => {
+      const wide = statEls.some(({ v }) => v.scrollWidth > colW + 1) || document.getElementById("title").scrollWidth > colW + 1;
+      const src = document.getElementById("source");
+      return !wide && src.offsetTop + src.offsetHeight <= textCol.clientHeight + textCol.offsetTop + 1;
+    };
+    statEls.forEach(({ s, v }) => (v.textContent = s.value));
+    for (let i = 0; i < 40 && !fits(); i++) {
+      if (value > SZ.minValue) value -= 4;
+      else if (title > SZ.minTitle) title -= 3;
+      else break;
+      set();
+    }
+  };
+
+  // ---- globe (built once the fonts have loaded: the stage size depends on the text column) ----
+  let G = null;
+  const build = () => {
+    svg.innerHTML = "";
+    const W = stage.clientWidth, H = stage.clientHeight;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const rMax = Math.max(1, ...ORBITS.map((o) => 1 + (o.altKm * ALT_SCALE) / R_EARTH));
+    const R = (Math.min(W, H) / 2 - 18 * u) / (rMax + 0.02);
+    const cx = W / 2, cy = H / 2;
+    const proj = d3.geoOrthographic().scale(R).translate([cx, cy]).clipAngle(90).precision(0.3);
+    const path = d3.geoPath(proj);
+    const gBack = el("g", {});           // orbit parts behind the globe
+    const gGlobe = el("g", {});
+    const gFront = el("g", {});          // orbit parts in front
+    const gPins = el("g", {});
+    const gLabels = el("g", {});
+    // Glow: a soft halo in the accent colour behind the disc.
+    const defs = el("defs", {});
+    const grad = el("radialGradient", { id: "halo" }, defs);
+    el("stop", { offset: "0.82", style: "stop-color: var(--accent); stop-opacity: 0" }, grad);
+    el("stop", { offset: "0.9", style: "stop-color: var(--accent); stop-opacity: .22" }, grad);
+    el("stop", { offset: "1", style: "stop-color: var(--accent); stop-opacity: 0" }, grad);
+    el("circle", { cx, cy, r: R * 1.12, fill: "url(#halo)" }, gGlobe);
+    el("circle", { class: "disc", cx, cy, r: R }, gGlobe); // opaque, so orbit parts behind it are hidden
+    el("circle", { class: "sea", cx, cy, r: R }, gGlobe);
+    const grat = el("path", { class: "grat", "stroke-width": 1.2 * u }, gGlobe);
+    const allies = new Set(GLOBE.ally), hostiles = new Set(GLOBE.hostile);
+    const land = countries.map((f) => ({
+      f, e: el("path", { class: `land${allies.has(f.properties.name) ? " ally" : hostiles.has(f.properties.name) ? " hostile" : ""}`, "stroke-width": 1 * u }, gGlobe),
+    }));
+    el("circle", { class: "limb", cx, cy, r: R, "stroke-width": 2 * u }, gGlobe);
+
+    const orbits = ORBITS.map((o) => {
+      const r = 1 + (o.altKm * ALT_SCALE) / R_EARTH;
+      const planes = Math.max(1, o.planes || 1), per = Math.max(0, o.perPlane || 0);
+      const back = el("g", { class: `k-${o.kind || "accent"}` }, gBack), front = el("g", { class: `k-${o.kind || "accent"}` }, gFront);
+      const lines = [];
+      for (let p = 0; p < planes; p++) lines.push({ b: el("path", { class: "orbit back", "stroke-width": 1.2 * u }, back), f: el("path", { class: "orbit front", "stroke-width": 1.6 * u }, front) });
+      const dots = [];
+      for (let i = 0; i < planes * per; i++) dots.push({ b: el("circle", { class: "sat", r: SZ.dot * 0.45 }, back), f: el("circle", { class: "sat", r: SZ.dot * 0.55 }, front) });
+      const lab = o.label ? el("text", { class: `mt orbitLabel k-${o.kind || "accent"}`, "font-size": SZ.pin, "stroke-width": 7 * u }, gLabels) : null;
+      if (lab) lab.textContent = o.label;
+      return { o, r, planes, per, lines, dots, lab };
+    });
+    const pins = PINS.map((p) => {
+      const g = el("g", { class: `k-${p.kind || "accent"}` }, gPins);
+      const pulse = el("circle", { class: "pulse", r: 0, "stroke-width": 4 * u, opacity: 0 }, g);
+      if (p.target) el("circle", { class: "pulse", r: SZ.dot * 2.1, "stroke-width": 3 * u }, g); // a ring marks the place the globe turns to
+      el("circle", { class: "pin", r: SZ.dot, "stroke-width": 4 * u }, g);
+      const t = el("text", { class: "mt pinLabel", "font-size": SZ.pin, "stroke-width": 7 * u }, gLabels);
+      t.textContent = p.name;
+      return { p, g, pulse, t, bb: t.getBBox() };
+    });
+    G = { W, H, R, cx, cy, proj, path, grat, land, orbits, pins, gridPath: d3.geoGraticule10() };
+  };
+
+  // A point on an orbit: inclination i, node longitude om, angle along the orbit a (radians) -> [lon, lat].
+  const orbitPoint = (i, om, a) => {
+    const lat = Math.asin(Math.sin(i) * Math.sin(a));
+    const lon = om + Math.atan2(Math.cos(i) * Math.sin(a), Math.cos(a));
+    return [lon * 180 / Math.PI, lat * 180 / Math.PI];
+  };
+
+  // ---- timeline (ms) ----
+  const T_TURN = 300, TURN = 4200, T_ORB = 1400, T_PINS = T_TURN + TURN - 700;
+  const END = T_TURN + TURN + 900;
+  const style = document.createElement("style");
+  style.textContent = `@keyframes bkHold { from { outline-color: transparent; } to { outline-color: transparent; } } .safe { animation: bkHold ${END}ms linear both; }`;
+  document.head.appendChild(style);
+  const rise = (e, k, px = 30) => { e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * px * u}px)`; };
+  const turn = d3.geoInterpolate(GLOBE.from, GLOBE.to);
+
+  // Rebuild whenever the theme's fonts change the text metrics: a probe in each of the three fonts. (document.fonts.status
+  // can read "loaded" before the stylesheet has even asked for the fonts, so it isn't enough on its own.)
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;font-size:40px;";
+  probe.innerHTML = ["--font-display", "--font-mono", "--font-body"].map((f) => `<span style="font-family:var(${f});font-weight:700">KALININGRAD 0123</span>`).join("");
+  document.body.appendChild(probe);
+  const fontKey = () => [...probe.children].map((s) => s.offsetWidth).join(",");
+  let builtKey = null;
+  // Called by the renderer for every frame (ms since start). Draw purely from `ms`: no timers, no rAF.
+  window.bkSeek = (ms) => {
+    if (fontKey() !== builtKey) { builtKey = fontKey(); fitText(); build(); }
+    rise(document.getElementById("kicker"), ease(ms / 500));
+    rise(document.getElementById("title"), ease((ms - 120) / 600), 40);
+    statEls.forEach(({ s, el: e, v }, i) => {
+      const t0 = 700 + i * 350;
+      rise(e, ease((ms - t0) / 500));
+      const m = numParts(s.value), k = ease((ms - t0) / 1600);
+      v.textContent = m && k < 1 ? `${m[1]}${fmt(k * Number(m[2].replace(/,/g, "")))}${m[3]}` : s.value;
+    });
+    stage.style.opacity = ease((ms - 150) / 700);
+    document.getElementById("source").style.opacity = ease((ms - END + 600) / 500);
+
+    // Globe: the view centre travels the great circle from `from` to `to`, then stops.
+    const c = turn(easeIO((ms - T_TURN) / TURN));
+    G.proj.rotate([-c[0], -c[1]]);
+    G.grat.setAttribute("d", G.path(G.gridPath) || "");
+    for (const { f, e } of G.land) e.setAttribute("d", G.path(f) || "");
+
+    // Orbits: points at radius r (Earth radii). Orthographic is linear in r about the centre, so a point at r projects
+    // to centre + r * (its surface projection - centre). It's behind the globe when it faces away (more than 90° from
+    // the view centre); those parts go in the back layer, under the opaque disc, which hides what the Earth covers.
+    const vis = (pt) => d3.geoDistance(pt, c) < Math.PI / 2;
+    const at = (pt, r) => { const [x, y] = G.proj(pt); return [G.cx + r * (x - G.cx), G.cy + r * (y - G.cy)]; };
+    const kOrb = ease((ms - T_ORB) / 900);
+    G.orbits.forEach(({ o, r, planes, per, lines, dots, lab }) => {
+      const inc = (o.inclination ?? 0) * Math.PI / 180;
+      const spin = ((ms / 1000) / (o.lapSeconds || 24)) * 2 * Math.PI;
+      for (let p = 0; p < planes; p++) {
+        const om = (p / planes) * 2 * Math.PI;
+        let dB = "", dF = "", prev = null;
+        for (let s = 0; s <= 120; s++) {
+          const pt = orbitPoint(inc, om, (s / 120) * 2 * Math.PI), front = vis(pt), [x, y] = at(pt, r);
+          const cmd = prev === front ? "L" : "M";
+          if (front) dF += `${cmd}${x.toFixed(1)},${y.toFixed(1)}`; else dB += `${cmd}${x.toFixed(1)},${y.toFixed(1)}`;
+          prev = front;
+        }
+        lines[p].b.setAttribute("d", dB); lines[p].f.setAttribute("d", dF);
+        lines[p].b.style.opacity = 0.14 * kOrb; lines[p].f.style.opacity = 0.32 * kOrb;
+        for (let j = 0; j < per; j++) {
+          const dot = dots[p * per + j];
+          const a = (j / per) * 2 * Math.PI + spin + p * 0.37; // planes staggered so the dots don't line up
+          const pt = orbitPoint(inc, om, a), front = vis(pt), [x, y] = at(pt, r);
+          const appear = ease((ms - T_ORB - 300 - ((p * per + j) % 23) * 25) / 400);
+          for (const [e, on, o] of [[dot.f, front, 1], [dot.b, !front, 0.4]]) { e.setAttribute("cx", x); e.setAttribute("cy", y); e.style.opacity = on ? appear * o : 0; }
+        }
+      }
+      // Orbit label: at the shell's right-hand edge, just outside the globe.
+      if (lab) {
+        const bb = lab.getBBox();
+        const x = Math.min(G.W - bb.width - 8 * u, G.cx + G.R * r * 0.74 + 10 * u), y = G.cy - G.R * r * 0.74 - 14 * u;
+        lab.setAttribute("x", Math.max(8 * u, x)); lab.setAttribute("y", Math.max(bb.height, y));
+        lab.style.opacity = ease((ms - T_ORB - 600) / 500);
+      }
+    });
+
+    // Pins: shown on the near side only, fading out toward the edge of the disc; label beside the pin, kept on the stage.
+    G.pins.forEach(({ p, g, pulse, t, bb }, i) => {
+      const d = d3.geoDistance(p.at, c);
+      const face = clamp01((Math.PI / 2 - d) / 0.25);
+      const k = ease((ms - T_PINS - i * 150) / 400) * face;
+      const [x, y] = G.proj(p.at);
+      g.setAttribute("transform", `translate(${x},${y})`);
+      g.style.opacity = k;
+      const gap = SZ.dot * (p.target ? 2.1 : 1) + 12 * u;
+      const right = x + gap + bb.width <= G.W - 6 * u;
+      t.setAttribute("x", right ? x + gap : x - gap - bb.width);
+      t.setAttribute("y", y - bb.y - bb.height / 2);
+      t.style.opacity = k;
+      if (p.target) {
+        const q = clamp01((ms - T_TURN - TURN) / 900);
+        pulse.setAttribute("r", SZ.dot + q * 60 * u);
+        pulse.style.opacity = q > 0 && q < 1 ? (1 - q) : 0;
+      }
+    });
+  };
+  window.bkSeek(1e9); // finished state when the file is opened in a normal browser
+</script>
+</body>
+</html>

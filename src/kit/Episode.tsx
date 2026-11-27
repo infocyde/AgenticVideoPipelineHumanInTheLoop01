@@ -13,6 +13,7 @@ import { resolveEpisode } from "./lib/resolve";
 import { assetsSchema, type Episode, episodeSchema, type Timing, timingSchema } from "./schema";
 import { getSkin } from "./skins";
 import { getTheme } from "./themes";
+import { tintTheme } from "./themes/tint";
 import { Thumbnail } from "./Thumbnail";
 
 export type RegistryEntry = {
@@ -55,7 +56,7 @@ export const loadEpisode = (entry: RegistryEntry, rawEpisode: unknown = entry.ep
   if (errors.length) return { ok: false, slug, errors };
   const timeline = resolveEpisode(episode, timing, assets);
   const credits = usedCredits(episode, timeline, assets, parseCredits(entry.credits), parseCredits(entry.libraryCredits));
-  return { ok: true, ctx: { episode, timeline, assets, credits, theme: getTheme(episode.theme), base: `episodes/${slug}` } };
+  return { ok: true, ctx: { episode, timeline, assets, credits, theme: tintTheme(getTheme(episode.theme), episode.tint), base: `episodes/${slug}` } };
 };
 
 export const ErrorCard: React.FC<{ slug: string; errors: string[] }> = ({ slug, errors }) => (

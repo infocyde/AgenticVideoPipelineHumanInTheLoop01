@@ -1,0 +1,146 @@
+<!doctype html>
+<!--
+  Brief Kit signature card: "WHAT THE HEADLINES GOT WRONG" (the headline check), the channel's recurring segment for debunk
+  stories (the user's list, 2026-11-27). Its layout, kicker and title never change, so viewers learn to recognise it; only
+  the CLAIMS change. Colours and fonts come from the episode's theme, so it fits every theme.
+  Copy to episodes/<slug>/infographics/headline_check.html, edit CLAIMS, <meta name="sources"> and the source line, then:
+    npm run infographic -- <slug> headline_check [--size 1200x850 for long Shorts] [--seconds 14]
+  Rules (infographic skill, "Signature: the headline check"):
+    - 1 to 3 claims. Each claim is a paraphrase of what the viral headlines or videos said, in neutral words, never an
+      outlet's or a channel's headline quoted word for word.
+    - Each fact comes from the fact-check in notes.md, in plain words, and it's said in the narration too.
+    - The verdict is one of WRONG, MISLEADING, UNPROVEN or MIXED UP.
+    - One standard for every side (CLAUDE.md rule 9): any side's viral claim can be checked, and the same verdict
+      words apply to all.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>What the headlines got wrong</title>
+<meta name="sources" content="EXAMPLE: replace with the fact-check's sources">
+<style>
+  /* Sized from the canvas: 1920x1080 for episodes, 1200x850 for long Shorts (set in the script below). */
+  :root { --u: 1px; }
+  .safe { position: absolute; left: calc(150 * var(--u)); right: calc(150 * var(--u)); top: calc(96 * var(--u)); bottom: calc(84 * var(--u)); display: flex; flex-direction: column; }
+
+  .kicker { font-family: var(--font-mono); font-weight: 700; font-size: calc(28 * var(--u)); letter-spacing: calc(8 * var(--u)); text-transform: uppercase; color: var(--accent);
+            display: flex; align-items: center; gap: calc(18 * var(--u)); opacity: 0; }
+  .kicker::before { content: ""; width: calc(70 * var(--u)); height: calc(4 * var(--u)); background: var(--accent); }
+  .kicker .brand { color: var(--dim); }
+  h1 { font-family: var(--font-display); font-size: var(--title, calc(96 * var(--u))); line-height: .95; margin: calc(14 * var(--u)) 0 calc(34 * var(--u)); text-transform: uppercase;
+       text-shadow: var(--text-shadow); opacity: 0; }
+  h1 em { font-style: normal; color: var(--accent); }
+
+  .rows { display: flex; flex-direction: column; gap: calc(30 * var(--u)); flex: 1; min-height: 0; justify-content: space-evenly; }
+  .row { display: grid; grid-template-columns: var(--col, calc(210 * var(--u))) 1fr; column-gap: calc(26 * var(--u)); row-gap: calc(10 * var(--u)); align-items: start; opacity: 0; }
+  .tag { font-family: var(--font-mono); font-weight: 700; font-size: calc(24 * var(--u)); letter-spacing: calc(4 * var(--u)); text-transform: uppercase; padding-top: calc(10 * var(--u)); }
+  .tag.claim { color: var(--dim); }
+  .tag.fact { color: var(--accent); }
+    .claimText { font-family: var(--font-body); font-weight: 700; font-size: var(--claim, calc(44 * var(--u))); line-height: 1.16; color: var(--dim); }
+  .claimText span { background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 58% / 0% calc(6 * var(--u)); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .verdict { font-family: var(--font-display); font-size: calc(38 * var(--u)); letter-spacing: calc(2 * var(--u)); color: var(--accent); border: calc(4 * var(--u)) solid var(--accent);
+             padding: calc(2 * var(--u)) calc(12 * var(--u)); transform-origin: 50% 50%; opacity: 0; white-space: nowrap; justify-self: start; align-self: start; margin-top: calc(4 * var(--u)); }
+  .factText { font-family: var(--font-body); font-weight: 800; font-size: var(--fact, calc(46 * var(--u))); line-height: 1.12; color: var(--highlight); opacity: 0; }
+
+  .source { font-family: var(--font-mono); font-size: calc(22 * var(--u)); letter-spacing: calc(3 * var(--u)); text-transform: uppercase; color: var(--dim); margin-top: calc(26 * var(--u)); opacity: 0; }
+</style>
+</head>
+<body>
+<div class="safe">
+  <div class="kicker" id="kicker">Headline check <span class="brand" id="brand"></span></div>
+  <h1 id="title">What the headlines <em>got wrong</em></h1>
+  <div class="rows" id="rows"></div>
+  <div class="source" id="source">Source: EXAMPLE · replace with the fact-check's sources</div>
+</div>
+
+<script>
+  // EXAMPLE DATA: replace with 1-3 claims from this story's fact-check (see the rules at the top). Keep each claim and
+  // fact to about 12 words so they stay on two lines at 1200x850.
+  const CLAIMS = [
+    { claim: "Russia is furious about Japan's new missile base", verdict: "UNPROVEN", fact: "No on-record Russian statement about the Hokkaido move" },
+    { claim: "Japan and India are building a hypersonic missile together", verdict: "WRONG", fact: "The deal is about firing ranges, not hypersonic weapons" },
+    { claim: "India's Type 25 is the same missile as Japan's glider", verdict: "MIXED UP", fact: "Two different missiles that share the name Type 25" },
+  ];
+
+  // Scale the layout to the canvas (designed at 1920 wide; long Shorts use 1200x850).
+  const BK = window.BK || { width: 1920, height: 1080, brand: "" };
+  // A long Short's card (1200x850) is shown at 0.8x, so it keeps the full-size type (title 96px, claims 44px).
+  const u = BK.width < 1500 ? 1 : Math.min(BK.width / 1920, BK.height / 1080);
+  document.documentElement.style.setProperty("--u", `${u}px`);
+  if (BK.width < 1500) {
+    document.querySelector(".safe").style.cssText += "left:56px;right:56px;top:52px;bottom:40px;";
+    // Long-Short card: title 82px (key text >= 80), claims 38px and facts 40px (labels >= 30), narrower left column.
+    for (const [k, v] of [["--title", "82px"], ["--claim", "38px"], ["--fact", "40px"]]) document.documentElement.style.setProperty(k, v);
+  }
+  document.getElementById("brand").textContent = BK.brand ? `· ${BK.brand}` : "";
+
+  const rows = document.getElementById("rows");
+  const els = CLAIMS.map((c) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML =
+      `<div class="tag claim">Claim</div><div class="claimText"><span>${c.claim}</span></div>` +
+      `<div class="verdict">${c.verdict}</div><div class="factText">${c.fact}</div>`;
+    rows.appendChild(row);
+    return { row, strike: row.querySelector(".claimText span"), verdict: row.querySelector(".verdict"), fact: row.querySelector(".factText") };
+  });
+
+  // Fit, once the theme's fonts have loaded (the renderer waits for them before it seeks): size the left column to the
+  // widest verdict stamp, then, if a wide font (clean-light) overflows the card, step the type down 2px at a time until the
+  // source line sits inside the safe area, never below 30px for claims (the long-Short floor) or 80px for the title.
+  const safe = document.querySelector(".safe");
+  const root = document.documentElement.style;
+  const base = { title: BK.width < 1500 ? 82 : 96 * u, claim: BK.width < 1500 ? 38 : 44 * u, fact: BK.width < 1500 ? 40 : 46 * u };
+  // Layout sizes (offsetHeight ignores the slide-in and stamp transforms, which would otherwise count as overflow).
+  const fits = () => {
+    const src = document.getElementById("source");
+    const gap = parseFloat(getComputedStyle(rows).rowGap) || 0;
+    const used = [...rows.children].reduce((h, r) => h + r.offsetHeight, 0) + gap * Math.max(0, rows.children.length - 1);
+    return used <= rows.clientHeight && src.offsetTop + src.offsetHeight <= safe.clientHeight;
+  };
+  // Refit whenever another font face finishes loading: fonts.status can read "loaded" before the theme's fonts are even
+  // requested, so a single fit could measure the fallback font and never correct itself.
+  let fittedFor = -1;
+  const loadedFaces = () => { let n = 0; document.fonts.forEach((f) => { if (f.status === "loaded") n++; }); return n; };
+  const fit = () => {
+    let { title, claim, fact } = base;
+    const set = () => { root.setProperty("--title", `${title}px`); root.setProperty("--claim", `${claim}px`); root.setProperty("--fact", `${fact}px`); };
+    set();
+    const widest = Math.max(...[...document.querySelectorAll(".verdict, .tag")].map((el) => el.offsetWidth));
+    root.setProperty("--col", `${Math.ceil(widest + 12)}px`);
+    for (let i = 0; i < 12 && !fits() && claim > 30; i++) { claim -= 2; fact -= 2; title = Math.max(80, title - 2); set(); }
+  };
+
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const ease = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+  const rise = (el, k, px = 30) => { el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * px * u}px)`; };
+  // Timeline (ms): title at 0-700, then each claim 1.6 s apart: it rises, the strike draws, the verdict stamps, the fact rises.
+  const ROW0 = 800, ROW_GAP = 1600;
+  // The renderer takes a still (and checks the hold) at the end of the page's CSS animations; this invisible one spans the
+  // whole sequence so it lands on the finished card.
+  const END = ROW0 + CLAIMS.length * ROW_GAP + 600;
+  const style = document.createElement("style");
+  style.textContent = `@keyframes bkHold { from { outline-color: transparent; } to { outline-color: transparent; } } .safe { animation: bkHold ${END}ms linear both; }`;
+  document.head.appendChild(style);
+
+  // Called by the renderer for every frame (ms since start). Draw purely from `ms`: no timers, no rAF.
+  window.bkSeek = (ms) => {
+    const faces = loadedFaces();
+    if (faces !== fittedFor && document.fonts.status === "loaded") { fit(); fittedFor = faces; }
+    rise(document.getElementById("kicker"), ease(ms / 500));
+    rise(document.getElementById("title"), ease((ms - 120) / 600), 40);
+    els.forEach(({ row, strike, verdict, fact }, i) => {
+      const t0 = ROW0 + i * ROW_GAP;
+      rise(row, ease((ms - t0) / 450));
+      strike.style.backgroundSize = `${100 * ease((ms - t0 - 450) / 380)}% ${6 * u}px`;
+      const v = clamp01((ms - t0 - 800) / 160);
+      verdict.style.opacity = v;
+      verdict.style.transform = `scale(${1.6 - 0.6 * ease(v)}) rotate(-4deg)`;
+      rise(fact, ease((ms - t0 - 1000) / 450), 20);
+    });
+    document.getElementById("source").style.opacity = ease((ms - ROW0 - els.length * ROW_GAP) / 500);
+  };
+  window.bkSeek(1e9); // finished state when the file is opened in a normal browser
+</script>
+</body>
+</html>

@@ -89,3 +89,22 @@ test("progress outside the shot is held at its ends", () => {
   assert.deepEqual(at("zoom-in", 2), at("zoom-in", 1));
   assert.deepEqual(shotMotion("zoom-in", -1, { frame: 0 }), shotMotion("zoom-in", 0, { frame: 0 }));
 });
+
+test("with a frame size (a vertical Short, a long-Short card), every move still covers that whole frame", () => {
+  for (const [w, h] of [[1080, 1920], [960, 540], [600, 680]]) {
+    for (const move of SHOT_MOTIONS) {
+      for (const focus of FOCI) {
+        for (const p of PROGRESS) {
+          const m = shotMotion(move, p, { frame: Math.round(p * 90), focus, crop: 1.3, size: { width: w, height: h } });
+          const [ox, oy] = [m.origin[0] * w, m.origin[1] * h];
+          const r = (-m.rotate * Math.PI) / 180;
+          for (const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+            const [dx, dy] = [(cx - m.x - ox) / m.scale, (cy - m.y - oy) / m.scale];
+            const [x, y] = [ox + dx * Math.cos(r) - dy * Math.sin(r), oy + dx * Math.sin(r) + dy * Math.cos(r)];
+            assert.ok(x >= -0.01 && x <= w + 0.01 && y >= -0.01 && y <= h + 0.01, `${w}x${h} ${move} focus ${focus} p ${p}: corner at ${x}, ${y}`);
+          }
+        }
+      }
+    }
+  }
+});

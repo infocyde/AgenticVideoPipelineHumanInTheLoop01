@@ -90,6 +90,8 @@ for (const n of which) {
   });
   mkdirSync(p.src, { recursive: true });
   mkdirSync(p.pub, { recursive: true });
+  // The parent's lane tint carries over with its theme (not when --theme picks another).
+  if (pe.tint && !flags.theme) Object.assign(episode, { tint: pe.tint });
   writeFileSync(p.episode, JSON.stringify(episode, null, 2) + "\n");
   writeFileSync(p.script, script + "\n");
   if (existsSync(pp.article)) copyFileSync(pp.article, p.article);
