@@ -77,16 +77,19 @@ find, javascript_tool). Start from `tabs_context_mcp`, work in the group's own t
    **"No, my video doesn't include paid promotion"** under *Paid promotion*, every time. Both radios only render after
    "Show more", so on a reopened draft check them on `/video/<id>/edit` instead of in the dialog.
 5. **Next** three times to *Visibility*, choose **Private**.
-6. **Copyright checks.** If the footer still says "Checking …", don't save: Studio warns that publishing before checks
-   finish can bring a strike. Close the dialog (it keeps everything as a draft) and carry on with the next upload.
-   When the footer says **"Checks complete. No issues found."**, click **Save**, then close the "Video published"
-   dialog. If checks find an issue (a Content ID claim, a restriction), stop and show the user before saving.
+6. **Save on Private without waiting for the copyright checks** (the user's rule, 2026-11-29). Because the video is
+   Private, click **Save** whatever the footer says, "Checking …" included, then close the "Video published" dialog.
+   The user won't publish a video that YouTube later flags. Note the footer's status at the moment you saved
+   ("Checks complete. No issues found.", still checking, or an issue found) in `notes.md` and tell the user. If it
+   already shows an issue (a Content ID claim, a restriction), save it as Private anyway and flag the issue clearly.
+   This holds only for **Private**: never save as Unlisted, Public or Scheduled before checks finish without the
+   user's say-so.
 7. **Each Short**: `npm run upload-text -- <short>` again (now it fills the parent's link), open a new upload dialog,
    pick `out/<parent>/short<N>.mp4` the same way (`npm run pick-file` in the background, then Select files), confirm it's the right one by the preview length (`find`: "video
    preview duration text") against the render, then steps 2–6. A Short's link is `youtube.com/shorts/<id>`.
 8. **Drafts**: Content → Videos (or Shorts) → **Edit draft** on the row reopens the dialog with its details. Check the
    title, description and audience are intact (read them back with `javascript_tool`), go to *Visibility* (stepper
-   tab), Private, Save once checks are complete.
+   tab), Private, Save (no need to wait for the checks; step 6).
 9. **Verify** in Content → Videos and Shorts that every upload shows **Private** with the right title. Close the tab.
 
 ## After

@@ -1,4 +1,4 @@
-// Lip-sync for `npm run lipsync`, on Replicate: redraw the mouth of an existing clip to the song's vocals (Sync Labs'
+// Lip-sync for `npm run lipsync`, on Replicate (or locally with LatentSync 1.5, --model latentsync): redraw the mouth of an existing clip to the song's vocals (Sync Labs'
 // lipsync-2-pro, the default, or Kling Lip Sync), or bring a still to life singing them (ByteDance's OmniHuman 1.5 or
 // Kling Avatar 2.0).
 // The pure parts, the input cutting and the provenance record.
@@ -8,11 +8,15 @@ import { extname, join } from "node:path";
 import { AI_LICENSE, OWN_LICENSE, type Credit } from "../../src/kit/schema.ts";
 
 export const LIPSYNC_PROVIDER = "replicate";
+/** The provider recorded for models run on this machine (no paid call). */
+export const LOCAL_PROVIDER = "local";
 
-export type LipsyncModelId = "sync" | "kling" | "omnihuman" | "kling-avatar";
+export type LipsyncModelId = "sync" | "kling" | "omnihuman" | "kling-avatar" | "latentsync";
 export type LipsyncModel = {
-  /** The Replicate model. */
+  /** The Replicate model (for a local model: its Hugging Face id, recorded as the generator model). */
   replicate: string;
+  /** Runs on this machine instead of Replicate: free, no budget check, no ledger line. */
+  local?: boolean;
   /** Who made it, for the credit. */
   label: string;
   /** What it starts from: an existing clip (clips/) or a still (images/). */
@@ -32,6 +36,9 @@ export const LIPSYNC_MODELS: Record<LipsyncModelId, LipsyncModel> = {
   // Kling Avatar 2.0: a talking or singing clip from one still (speech and singing, up to 1080p/48 fps), optional prompt,
   // mode std (~$0.056/s) or pro (~$0.11/s, --pro). Audio under 5 MB, so it's sent as MP3. Kept to 30 s a call.
   "kling-avatar": { replicate: "kwaivgi/kling-avatar-v2", label: "Kling Avatar 2.0 (Kuaishou)", source: "image", min: 2, max: 30 },
+  // ByteDance LatentSync 1.5 on the local GPU (npm run setup:latentsync): redraws the mouth of a clip at 256 px face
+  // resolution, outputs 25 fps as long as the audio. Kept to 20 s a run (time, not VRAM, grows with length).
+  latentsync: { replicate: "ByteDance/LatentSync-1.5", label: "LatentSync 1.5 (ByteDance)", source: "clip", min: 1, max: 20, local: true },
 };
 /** The cost-ledger key for a run: Kling Avatar's pro mode is priced on its own. */
 export const costModel = (id: LipsyncModelId, pro = false) => `${LIPSYNC_MODELS[id].replicate}${id === "kling-avatar" && pro ? ":pro" : ""}`;
@@ -60,7 +67,7 @@ export const pickModel = (flag: string | undefined, cfg: { default: LipsyncModel
 const REPLICATE_IDS =new Set(Object.values(LIPSYNC_MODELS).map((m) => m.replicate));
 
 /** Is this credit a clip made by `npm run lipsync` (any of its models)? */
-export const lipsyncClip = (c: Credit) => c.file.startsWith("clips/") && c.generator?.provider === LIPSYNC_PROVIDER && REPLICATE_IDS.has(c.generator?.model ?? "");
+export const lipsyncClip = (c: Credit) => c.file.startsWith("clips/") && [LIPSYNC_PROVIDER, LOCAL_PROVIDER].includes(c.generator?.provider ?? "") && REPLICATE_IDS.has(c.generator?.model ?? "");
 
 /**
  * Only the channel's own material may be lip-synced or animated: an AI clip or still (Grok, npm run generate) or the
@@ -151,13 +158,14 @@ export const lipsyncCredit = ({ model = "sync", file, name, source, audio, secon
   const m = LIPSYNC_MODELS[model];
   const from = "clip" in source ? source.clip : source.image;
   const how = "clip" in source ? "lip-synced from" : "animated from the still";
+  const license = m.local ? " Model weights: CreativeML OpenRAIL++-M (huggingface.co/ByteDance/LatentSync-1.5); code Apache-2.0." : "";
   return {
     file,
     title: `AI-generated footage: ${name}`,
-    author: `${"clip" in source ? "Lip-synced" : "Animated"} with ${m.label} via Replicate`,
+    author: `${"clip" in source ? "Lip-synced" : "Animated"} with ${m.label}${m.local ? ", run locally" : " via Replicate"}`,
     license: AI_LICENSE,
-    sourceUrl: `https://replicate.com/${m.replicate}`,
-    notes: `AI-generated; ${how} ${from}${source.sourceUrl ? ` (${source.sourceUrl})` : ""} to the song's own vocals. Not footage of a real event. Shown with an on-screen note.`,
-    generator: { provider: LIPSYNC_PROVIDER, model: m.replicate, version, predictionId, prompt, input: { ...input, source, audio, seconds }, created },
+    sourceUrl: m.local ? `https://huggingface.co/${m.replicate}` : `https://replicate.com/${m.replicate}`,
+    notes: `AI-generated; ${how} ${from}${source.sourceUrl ? ` (${source.sourceUrl})` : ""} to the song's own vocals. Not footage of a real event. Shown with an on-screen note.${license}`,
+    generator: { provider: m.local ? LOCAL_PROVIDER : LIPSYNC_PROVIDER, model: m.replicate, version, predictionId, prompt, input: { ...input, source, audio, seconds }, created },
   };
 };

@@ -1,0 +1,28 @@
+# Python dependencies for local lip-sync (npm run lipsync --model latentsync: ByteDance LatentSync 1.5), installed into
+# .venv-latentsync by `npm run setup:latentsync`. Separate from the other environments because LatentSync pins an older
+# torch, diffusers and transformers, and mediapipe 0.10.11 needs Python <= 3.11 (the venv is Python 3.10).
+# Versions follow the pinned LatentSync commit's own requirements.txt (d58c061, 2025-03-21: the 1.5 release + fixes,
+# before the switch to InsightFace, whose pretrained face models are non-commercial). Inference-only: the training and
+# data-processing extras (gradio, lpips, scenedetect) are left out.
+--extra-index-url https://download.pytorch.org/whl/cu121
+
+torch==2.4.1+cu121
+torchvision==0.19.1+cu121
+
+diffusers==0.32.2
+transformers==4.48.0
+huggingface-hub==0.25.2
+accelerate==0.26.1
+decord==0.6.0
+einops==0.7.0
+omegaconf==2.3.0
+opencv-python==4.9.0.80
+mediapipe==0.10.11
+face-alignment==1.4.1
+python_speech_features==0.6
+librosa==0.10.1
+ffmpeg-python==0.2.0
+numpy==1.26.4
+soundfile==0.12.1
+matplotlib==3.9.2
+more-itertools==10.5.0

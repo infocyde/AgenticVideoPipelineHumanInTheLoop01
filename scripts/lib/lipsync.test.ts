@@ -162,11 +162,12 @@ test("cutInputs scales the clip to the size Kling needs", () => {
 });
 
 test("pickModel uses --model, else the config default, and refuses models turned off", () => {
-  const all = { default: "sync" as const, models: { sync: true, kling: true, omnihuman: true, "kling-avatar": true } };
+  const all = { default: "sync" as const, models: { sync: true, kling: true, omnihuman: true, "kling-avatar": true, latentsync: true } };
   assert.deepEqual(pickModel(undefined, all), { id: "sync" });
   assert.deepEqual(pickModel("omnihuman", all), { id: "omnihuman" });
   assert.deepEqual(pickModel("kling-avatar", all), { id: "kling-avatar" });
-  const syncOnly = { default: "sync" as const, models: { sync: true, kling: false, omnihuman: false, "kling-avatar": false } };
+  assert.deepEqual(pickModel("latentsync", all), { id: "latentsync" });
+  const syncOnly = { default: "sync" as const, models: { sync: true, kling: false, omnihuman: false, "kling-avatar": false, latentsync: false } };
   const off = pickModel("kling", syncOnly);
   assert.ok("error" in off && /lipsync\.models\.kling: false/.test(off.error) && /On: sync/.test(off.error));
   const bad = pickModel("wav2lip", all);
@@ -176,8 +177,21 @@ test("pickModel uses --model, else the config default, and refuses models turned
 test("config.yaml's lipsync section: sync-only by default, and the default must be turned on", () => {
   const d = configSchema.parse({}).lipsync;
   assert.equal(d.default, "sync");
-  assert.deepEqual(d.models, { sync: true, kling: false, omnihuman: false, "kling-avatar": false });
+  assert.deepEqual(d.models, { sync: true, kling: false, omnihuman: false, "kling-avatar": false, latentsync: false });
+  assert.deepEqual(d.latentsync, { steps: 20, guidance: 1.5, seed: 1247 });
   assert.equal(configSchema.safeParse({ lipsync: { default: "kling-avatar", models: { "kling-avatar": true } } }).success, true);
   assert.equal(configSchema.safeParse({ lipsync: { default: "kling", models: { kling: false } } }).success, false);
   assert.equal(configSchema.safeParse({ lipsync: { default: "kling", models: { kling: true } } }).success, true);
+});
+
+test("a local LatentSync take is credited as run locally, with its weights' license, and counts as a lip-sync clip", () => {
+  const c = made({ model: "latentsync", file: "clips/ls_local.mp4", name: "ls_local", version: "LatentSync d58c061", predictionId: "local-2026-11-28", input: { steps: 20, guidance: 1.5, seed: 1247 } });
+  assert.ok(creditSchema.safeParse(c).success);
+  assert.equal(c.license, "AI-GENERATED");
+  assert.match(c.author, /LatentSync 1\.5 \(ByteDance\), run locally/);
+  assert.equal(c.sourceUrl, "https://huggingface.co/ByteDance/LatentSync-1.5");
+  assert.match(c.notes ?? "", /OpenRAIL\+\+-M/);
+  assert.equal(c.generator?.provider, "local");
+  assert.ok(lipsyncClip(c));
+  assert.ok(LIPSYNC_MODELS.latentsync.local && LIPSYNC_MODELS.latentsync.source === "clip");
 });

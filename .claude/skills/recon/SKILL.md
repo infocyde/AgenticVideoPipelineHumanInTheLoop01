@@ -15,8 +15,8 @@ Read `config.yaml` `recon:` first. If the block is missing, use these defaults:
 |---|---|---|
 | `lists` | the user's two lists | X list URLs to read, in order |
 | `trending` | `https://x.com/explore/tabs/trending`, `https://x.com/explore/tabs/news` | trending pages to read |
-| `hours_back` | 48 | how far back to read each list |
-| `max_posts` | 120 | per list, about this many; stop there even inside the window |
+| `hours_back` | 48 | how far back to read each list (whichever of the two limits comes first) |
+| `max_posts` | 200 | per list, about this many; stop there even inside the window |
 | `trend_dives` | 5 | at most this many trends opened to see what they're about |
 | `ideas` | 8 | at most this many ideas in the report (fewer when fewer stories cluster) |
 | `min_accounts` | 3 | a story needs posts from at least this many different accounts |
@@ -39,10 +39,10 @@ Recon needs the user's signed-in X session, so it runs through **Claude in Chrom
 
 `navigate` to the list URL. Lists are newest first. X only keeps the posts near the screen in the page, so the posts must be collected while scrolling. Don't scroll and read by hand (two tool calls per screen, about 50 per list): the page scrolls and collects itself, in a few calls (2026-11-14).
 
-**a. Scroll passes.** Run this with `javascript_tool`, set `MAX` and `HOURS` (full recon: `max_posts` and `hours_back`; recon light: `posts_per_list` and `hours_back`). One pass scrolls about 15 screens (~25 s) and collects every post into `window.__recon`, de-duplicated by link. It only scrolls and reads; it clicks nothing. It returns one short line, because `javascript_tool` truncates long output. **Run it again until the line says `done`** (usually 2–3 passes for 125 posts). Run each pass as its own call, not several in one `browser_batch` (a long batch timed out and X showed "Something went wrong").
+**a. Scroll passes.** Run this with `javascript_tool`, set `MAX` and `HOURS` (full recon: `max_posts` and `hours_back`; recon light: `posts_per_list` and `hours_back`). One pass scrolls about 15 screens (~25 s) and collects every post into `window.__recon`, de-duplicated by link. It only scrolls and reads; it clicks nothing. It returns one short line, because `javascript_tool` truncates long output. **Run it again until the line says `done`** (usually 3–4 passes for 200 posts). Run each pass as its own call, not several in one `browser_batch` (a long batch timed out and X showed "Something went wrong").
 
 ```js
-const MAX = 125, HOURS = 48, STEPS = 15;
+const MAX = 200, HOURS = 48, STEPS = 15;
 const R = (window.__recon ??= { posts: new Map(), done: false, why: "", idle: 0 });
 const cutoff = Date.now() - HOURS * 36e5;
 const me = (document.querySelector('[data-testid="AppTabBar_Profile_Link"]')?.getAttribute("href") ?? "").toLowerCase();

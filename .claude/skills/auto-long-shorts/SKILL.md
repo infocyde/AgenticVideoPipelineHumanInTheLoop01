@@ -162,7 +162,7 @@ Short.
 ## 4. Upload (youtube-upload skill, right after each render, before the next Short's compose)
 
 Upload each Short as soon as its render, `credits` and `upload-text` are done, and record its link in the run
-report then. The next Short's compose and render start only after this upload is saved or left as a checks draft.
+report then. The next Short's compose and render start only after this upload is saved (on Private, checks or not).
 
 - Visibility **Private** always (`visibility` in config). Never Unlisted, Public or Scheduled, never a playlist,
   thumbnail, end screen or a change to any other video on the channel. Not made for kids. AI use: Yes.
@@ -170,9 +170,11 @@ report then. The next Short's compose and render start only after this upload is
   "Disclosure: this video was researched and scripted with Claude, an AI model made by Anthropic, the company it
   covers." (or "one of the companies it covers").
 - Record the link in `upload.json` (`url`) and in the Short's `notes.md` under "YouTube".
-- **Checks:** save only on "Checks complete. No issues found." While checks run, close the dialog (draft) and go on;
-  come back to every draft before the run ends (Content → Shorts → Edit draft). If checks find an issue, leave it a
-  draft and flag it. A draft's row that no longer says "Draft" was changed by the user: leave it alone.
+- **Checks:** save on Private right away, without waiting for the copyright checks (the user's rule, 2026-11-29;
+  youtube-upload step 6): the user won't publish one that YouTube later flags. Record the checks status at save time
+  in the run report and `notes.md`, and flag any issue already shown. Drafts are left only if Studio itself fails to
+  save; come back to those before the run ends (Content → Shorts → Edit draft). A draft's row that no longer says
+  "Draft" was changed by the user: leave it alone.
 - Keep each browser wait under 40 s (the tool times out at 45 s). Close the tab at the end.
 - If the browser or Studio fails 3 times in a row, stop uploading; the rendered files stay in `out/`.
 

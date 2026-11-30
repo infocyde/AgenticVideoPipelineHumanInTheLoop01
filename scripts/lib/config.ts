@@ -44,6 +44,8 @@ export const configSchema = z.object({
         .prefault({}),
       pause: z.number().min(0).max(3).default(0.35),
       seed: z.number().int().default(7),
+      // npm run voice-convert (Chatterbox VC, speech to speech): the voice a recording is converted into by default
+      convert: z.object({ voice: z.string().default("collin_ro") }).prefault({}),
     })
     .prefault({}),
   shorts: z
@@ -98,13 +100,24 @@ export const configSchema = z.object({
   lipsync: z
     .object({
       // Which lip-sync models npm run lipsync may use (and Claude considers), and the one it uses without --model.
-      default: z.enum(["sync", "kling", "omnihuman", "kling-avatar"]).default("sync"),
+      default: z.enum(["sync", "kling", "omnihuman", "kling-avatar", "latentsync"]).default("sync"),
       models: z
         .object({
           sync: z.boolean().default(true), // Sync Labs lipsync-2-pro: redraws a clip's mouth
           kling: z.boolean().default(false), // Kling Lip Sync: redraws a clip's mouth, 2-10 s
           omnihuman: z.boolean().default(false), // OmniHuman 1.5: a singing clip from one still, up to 30 s
           "kling-avatar": z.boolean().default(false), // Kling Avatar 2.0: a singing clip from one still, 2-30 s, cheaper
+          latentsync: z.boolean().default(false), // LatentSync 1.5, local GPU (npm run setup:latentsync): redraws a clip's mouth, free
+        })
+        .prefault({}),
+      // LatentSync's settings (local runs only): denoising steps (20-50, more = sharper, slower), guidance (1.0-3.0,
+      // higher = tighter sync but can distort or jitter), seed (fixed so a retake with the same inputs repeats; change it
+      // for a different take).
+      latentsync: z
+        .object({
+          steps: z.number().int().min(10).max(50).default(20),
+          guidance: z.number().min(1).max(3).default(1.5),
+          seed: z.number().int().default(1247),
         })
         .prefault({}),
     })

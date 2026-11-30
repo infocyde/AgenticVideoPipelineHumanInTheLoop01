@@ -19,6 +19,7 @@ Only the models turned on in `config.yaml` `lipsync.models` can run; `lipsync.de
 | `kling` | a clip in `clips/` | 2–10 s, billed in 5 s steps | ~$0.07 a take up to 5 s | stretching the budget (about a fifth of sync's price per take), or a second try when sync smears or drifts. Clips under 720 px are upscaled for the call |
 | `kling-avatar` | a still in `images/` | 2–30 s | ~$0.056/s std, ~$0.11/s `--pro` | a sung line from one still when there's no good Grok clip: made for speech **and singing**. `--prompt` steers expression and camera |
 | `omnihuman` | a still in `images/` | 1–30 s | ~$0.16/s | the same job, the priciest: head, face and upper-body motion. `--prompt`, `--fast`, `--seed` |
+| `latentsync` | a clip in `clips/` | 1–20 s | free (local GPU) | LatentSync 1.5 on this machine: same job as sync/kling, softer on big close-ups (256 px face). Drafts, retakes, or when the budget is spent. Setup, settings and GPU rules: the **lipsync-local** skill |
 
 From the 2026-11-25 music video ("Removing You From Me", 19 lip-synced close-ups): sync and Kling Lip Sync takes looked equally clean frame by frame, and the user approved the preview with six Kling takes among the sync ones. Kling takes come back 0.04–0.13 s **shorter** than asked: still fine when you ask for the shot's length + 0.25 s.
 

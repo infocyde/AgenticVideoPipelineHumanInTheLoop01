@@ -70,6 +70,9 @@ voice:
   pause: 0.35           # seconds of silence between sentences (paragraph breaks get double)
   seed: 7               # same seed + same text = same take; change it to get a different read
 
+  convert:              # npm run voice-convert: re-speak a recording in another voice (Chatterbox VC, local, free; 2026-11-29)
+    voice: collin_ro    # default target voice (voices/<name>.wav); one run: --voice <name|path>
+
 shorts:
   # YouTube Shorts (vertical 9:16, 1080x1920) made alongside each episode.
   #   true:  at script approval the producer also writes 1-3 Short scripts (each its own 30-60 s script from the
@@ -148,12 +151,20 @@ lipsync:
   #                 --prompt steers it, --pro for the higher mode. ~$0.056/s std, ~$0.11/s pro.
   #   omnihuman:    ByteDance OmniHuman 1.5. A whole singing clip (head, face, body) from one still in images/. 1-30 s;
   #                 --prompt steers the performance and camera. The priciest per second.
+  #   latentsync:   ByteDance LatentSync 1.5 on the local GPU (free; npm run setup:latentsync once; the lipsync-local
+  #                 skill). Redraws the mouth of an existing clip like sync/kling, 1-20 s, 25 fps out; the face is
+  #                 generated at 256 px, so it's softer on big close-ups. Never alongside a render, compose or voicing.
   default: sync
   models:
     sync: true
     kling: true
     omnihuman: true
     kling-avatar: true
+    latentsync: true
+  latentsync:         # local runs only (--steps / --guidance / --seed override one run)
+    steps: 20         # denoising steps, 10-50: more is sharper and slower
+    guidance: 1.5     # 1.0-3.0: higher follows the audio more tightly but can distort or jitter
+    seed: 1247        # fixed, so the same inputs repeat a take; change it (or --seed) for a different one
 
 image_gen:
   # Where AI stills come from (npm run generate; the generate-image skill: a fallback when licensed footage fails).
@@ -267,7 +278,7 @@ recon:
     - https://x.com/explore/tabs/trending
     - https://x.com/explore/tabs/news
   hours_back: 48    # how far back to read each list
-  max_posts: 120    # about this many posts per list, then stop even inside the window
+  max_posts: 200    # about this many posts per list, then stop even inside the window (120 until 2026-11-28)
   trend_dives: 5    # at most this many trends opened to see what they're about
   ideas: 8          # at most this many ideas in the report
   min_accounts: 3   # a story needs posts from at least this many different accounts
@@ -278,7 +289,7 @@ recon_light:
   # Quick recon (the recon-light skill; say "recon light"): the newest posts on each list in recon: lists plus the top
   # of the trending tab, read-only in your browser, and the whole output is one file, recon/light/<date>-<HHmm>.md,
   # with the top few things you might be interested in, shown in chat too. No trend dives, no News tab.
-  posts_per_list: 125 # newest posts read on each list, up to hours_back (100 until 2026-11-04)
+  posts_per_list: 200 # newest posts read on each list, up to hours_back (125 until 2026-11-28, 100 until 2026-11-04)
   hours_back: 48      # ...or stop a list at its first post older than this, whichever comes first (2026-11-12)
   trends: 40          # first this many trends (20 until 2026-11-03) on x.com/explore/tabs/trending
   picks: 10           # items in the file (fewer if fewer are worth it; 5 until 2026-11-04)

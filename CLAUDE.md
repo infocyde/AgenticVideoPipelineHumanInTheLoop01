@@ -2,10 +2,11 @@
 
 This repo turns an article plus a voiceover into a short narrated YouTube video (Remotion). You are the **producer**: you make one episode at a time by filling one episode folder with **data and media only**.
 
-**Use the matching skill for each job** (the skill list gives each one's trigger): `new-episode` (episodes, Shorts, long Shorts; the full procedure and asset prompts), `music-video` (the user's own song, `"format": "music-video"`), `asked-claude`, `car-comparisons`, `grok-imagine` and `grok-imagine-image` (AI clips and stills), `upscale`, `lipsync`, `blender-previz` (user-level; scenes in `episodes/<slug>/work/previz/`), `youtube-upload` (Private, in the user's own browser), `recon`, `recon-light` and `yt-trends` (video ideas; posts and videos found there are leads, never facts), `vidanalysis` (Studio snapshots, also scheduled Mon and Thu 12:01 PM), `slideshow` and `auto-long-shorts`. Standing facts:
+**Use the matching skill for each job** (the skill list gives each one's trigger): `new-episode` (episodes, Shorts, long Shorts; the full procedure and asset prompts), `music-video` (the user's own song, `"format": "music-video"`), `asked-claude`, `car-comparisons`, `grok-imagine` and `grok-imagine-image` (AI clips and stills), `upscale`, `lipsync`, `lipsync-local` (free, LatentSync 1.5 on the GPU), `voice-convert` (free, Chatterbox VC: the user's recording re-spoken in another voice, collin_ro by default), `blender-previz` (user-level; scenes in `episodes/<slug>/work/previz/`), `youtube-upload` (Private, in the user's own browser), `recon`, `recon-light` and `yt-trends` (video ideas; posts and videos found there are leads, never facts), `vidanalysis` (Studio snapshots, also scheduled Mon and Thu 12:01 PM), `slideshow` and `auto-long-shorts`. Standing facts:
 - **Never upload a video in a theme listed in `config.yaml` `upload.blocked_themes`** (`car-comparisons`, and any Short cut from one): they go to another channel the user posts to by hand; `pick-file` and `upload-text` enforce it.
 - **The scheduled auto run is off:** the Task Scheduler task "BriefKit auto long Shorts" (`scripts/auto/daily-run.ps1`) is disabled since 2026-11-03 and `auto_long_shorts.enabled` is `false`; re-enable only if the user asks. The `auto-long-shorts` skill still runs when asked, and it is the one place the handoffs of rules 6 and 7 are waived (the user's standing approval, 2026-11-01).
 - **Before screen-driven work by hand** (uploads, `pick-file`), create `out/slideshow/pause` and remove it afterwards; the idle slideshow would cover the screen.
+- **AI images: Grok Imagine first** (the user's rule, 2026-11-28; it's free on their subscription). Use FLUX (`npm run generate`) or another model only when Grok is unavailable or clearly better for the shot; log why in `notes.md`.
 - **Every video should look like its own** (the user's list, 2026-11-27; `TODO-visual-variety.md`): rotate the script shape and the theme by lane, show primary documents, use an explainer, one custom sound and camera moves (section 2b of the `new-episode` skill).
 
 This file holds the rules that apply at every step.
@@ -69,6 +70,7 @@ npm run new -- <slug> --format music-video --song <path> [--title "…"] [--subt
 npm run lyrics -- <slug> [--force] [--aligner mms|whisper]   # music videos: lyrics.txt + song -> timing.json (words, lines, beats), lyrics-diff.txt
 npm run voice -- <slug> [--force] [--engine qwen-cloud|qwen|chatterbox|kokoro|elevenlabs] [--redo "words|words"] [--fresh]   # TTS -> voiceover.mp3 + align; --force re-voices only new/edited sentences (cache); --redo re-takes sentences with those words
 npm run voice-check -- <slug>             # scan the laid-out voiceover for harsh stops (words cut off at pauses); every project
+npm run voice-convert -- <audio> [--voice <name|path>] [--from s --to s] [--out file | --slug <slug> [--force]]   # speech to speech, local (voice-convert skill); default voice config.yaml voice.convert.voice
 npm run compose -- <slug> bed --prompt "..." [--force]   # local music bed (config.yaml music_gen:, compose-music skill), new random seed each run
 npm run short -- <slug> [--count 1-3] [--long [--scenes 2-10] [--theme id]]   # scaffold YouTube Shorts (<slug>-short1…) from an episode; each is its own small episode; --long: long Shorts
 npm run align -- <slug> [--estimate]      # timing.json from voiceover.mp3 (or rough, from text only)
@@ -80,7 +82,7 @@ npm run youtube -- <slug> transcript <id|url> [--words 300]   # 300-word preview
 npm run youtube -- <slug> clip <id|url> <name> --from <t> --to <t> [--license PD --basis "<…>"]   # CC BY (or federal PD) clip, ≤ 15 s
 npm run stock -- <slug> search "<query>" | get <site>:<id> <name> | import <file> <name> --site … --page <url> --author "…"   # music videos only (stock-media skill)
 npm run grok -- <slug> import <name> --post <url> --prompt "..." [--resolution 480p|720p] [--props first:a.jpg,ref:b.jpg,last:c.jpg]   # grok-imagine skill
-npm run lipsync -- <slug> <clip|still> <name> --from <song s> [--model sync|kling|kling-avatar|omnihuman] …   # paid (Replicate); lipsync skill
+npm run lipsync -- <slug> <clip|still> <name> --from <song s> [--model sync|kling|kling-avatar|omnihuman|latentsync] …   # paid (Replicate), or latentsync: free on the local GPU (npm run setup:latentsync once; lipsync-local skill)
 npm run upscale -- <slug> <clip|file> --name <new> | --out <file> [--model topaz|seedvr] …   # paid (fal); upscale skill
 npm run grok -- <slug> frames <name>     # raw/grok/<name>/first.png, last.png: start or continue the next clip
 npm run grok -- <slug> still <name> --post <url> --prompt "..." [--aspect 16:9|9:16|…] [--props a.jpg]   # grok-imagine-image skill
