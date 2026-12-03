@@ -69,6 +69,8 @@ to copy from. At handoff, tell the user the files are ready to post on the other
 
 ## 3. Script and structure
 
+Before writing, run the **video-guider** skill and apply its **craft items only** (hook, title, shape, length, visuals). Never apply its topic items: they come from the other channel's analytics. Log them in `notes.md` (the user's rule, 2026-11-30).
+
 Write the script as new-episode step 2 says (no colons in narration, sentences that end cleanly). The shape:
 
 1. **Cold open:** 2–3 stamp beats (the starting price, the most striking number), then the title card: kicker

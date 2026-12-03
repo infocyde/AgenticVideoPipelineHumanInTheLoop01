@@ -67,6 +67,8 @@ Before writing the script, write in `notes.md`:
 
 ## 4. The script (`voiceover.txt`)
 
+Before writing, run the **video-guider** skill. Apply its hook, title, shape and length items, but not its topic items, because the question is the topic. Log them in `notes.md` (the user's rule, 2026-11-30).
+
 The shape (rename freely, keep the order):
 
 | Part | Spoken marker (example) | On screen |

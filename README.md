@@ -530,6 +530,7 @@ Say *"upload them to YouTube"* after the render and Claude runs the `youtube-upl
 | `npm run upload-text -- <slug> [--url <link>]` | Title and a ≤ 5,000-character description for the upload (`upload.json`; when it is too long the credits are dropped first, then episodes keep only the key links in `episodes/<slug>/key-links.txt` and Shorts shorten their sources); `--url` records the uploaded link, which the Shorts' descriptions use |
 | `npm run pick-file -- <path> --tab "<tab title>" [--stay] [--save]` | Windows: brings that browser tab forward, fills its Open dialog with the file and presses Open (pywinauto in `.venv`), so a video of any size goes into YouTube Studio's upload dialog. `--save` fills the browser's Save dialog instead, so a page's download lands at `<path>` (Grok clips) |
 | `npm run kill` | Stop leftover render processes from this repo |
+| `npm run archive [-- --apply [--limit N] [--only <slug>] \| --restore <slug> [--zip <file>]]` | Back up finished episodes. Without flags it's a dry run. `--apply` zips each episode with its Shorts to `config.yaml` `archive.dir` (the external drive) once nothing in them has changed for `archive.older_than_days`, tests the zip and checks it against the disk, then deletes every media and working file, keeping small text files (`episode.json`, `notes.md`, `upload.json`…). `--restore` unzips a group back. |
 | `npm run typecheck` | `tsc --noEmit` |
 
 ## What `check` catches

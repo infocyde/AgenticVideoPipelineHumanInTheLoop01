@@ -94,9 +94,9 @@ shorts:
     musicLevel: 0.6   # audio.music.level in every new long Short (the same as the episode default, 0.6 since 2026-11-19)
     voiceSpeed: 1.0   # audio.voiceSpeed: npm run voice plays the take back this much faster (pitch kept), then aligns
                       # 1.0 from 2026-11-01 (viewers found 1.1-1.2x too fast): ~2.6 words a second, ~155 words for 1:00, ~390 for 2:30
-    voiceEngine: qwen # long Shorts are voiced with local Qwen3-TTS (the user's choice, 2026-11-01), not voice.engine
-                      # (the auto run uses auto_long_shorts.voiceEngine instead, ElevenLabs since 2026-11-02):
-                      # the producer runs `npm run voice -- <slug> --engine qwen`. Local takes repeat for the same
+    voiceEngine: chatterbox # long Shorts are voiced with local Chatterbox (the user's choice, 2026-12-02; local Qwen
+                      # 2026-11-01 to 12-02), not voice.engine, in the auto run too:
+                      # the producer runs `npm run voice -- <slug> --engine chatterbox`. Local takes repeat for the same
                       # seed, so a re-voice needs --seed <n>. It runs on the GPU: never alongside compose, render
                       # or another local voicing.
     scenes: 5         # chapters in a new long Short (--count 2-10 overrides)
@@ -336,6 +336,15 @@ upload:
   # its parent's theme, whatever theme it was given.
   blocked_themes: [car-comparisons]
 
+archive:
+  # npm run archive (dry run; --apply to do it, --restore <slug> to bring one back): an episode and its Shorts are
+  # zipped together to <dir>/<parent slug>.zip once nothing in them has changed for older_than_days. The zip is tested
+  # and checked against the disk, then every media and working file is deleted; small text files (episode.json,
+  # voiceover.txt, notes.md, upload.json…) stay so similarity review, recon and the auto run still see the episode.
+  dir: D:/brief-kit-archive       # the external drive (PNYPROELITE); the run stops if it isn't attached
+  older_than_days: 10             # the user's choice, 2026-12-02
+  seven_zip: C:/Program Files/7-Zip/7z.exe
+
 asked_claude:
   # "Asked Claude" (the asked-claude skill; npm run new -- <slug> --format asked-claude): Claude answers a question with
   # its own opinion, in its own look (theme asked-claude) and its own voice. No length limit: as long as the answer needs.
@@ -362,10 +371,9 @@ auto_long_shorts:
   max_agents: 5      # background agents running at once, nested ones included; the rest wait in a queue (5 since
                      # 2026-11-27, the user's choice; 3 from 2026-11-01 for less RAM and usage)
   visibility: private  # uploads stay Private; publishing is yours
-  voiceEngine: elevenlabs  # the auto run voices its long Shorts with ElevenLabs (voice.elevenlabs: hacker_01), not
-                           # shorts.long.voiceEngine (the user's choice, 2026-11-02: faster than local Qwen). Cloud, so
-                           # no GPU queue for voicing; billed per character (~2,300 per Short). Hand-made long Shorts
-                           # keep shorts.long.voiceEngine.
+  voiceEngine: chatterbox  # the auto run voices its long Shorts with local Chatterbox, like hand-made long Shorts (the
+                           # user's choice, 2026-12-02; ElevenLabs hacker_01 from 2026-11-02). Local, so it is a GPU job:
+                           # one voicing at a time, never during a compose, render or lip-sync.
 
 agents:
   # Which model each delegated production step runs on, when Claude hands a step to a subagent (CLAUDE.md "Agents").

@@ -165,6 +165,14 @@ export const configSchema = z.object({
       blocked_themes: z.array(z.string()).default([]),
     })
     .prefault({}),
+  // npm run archive: finished episodes zipped to an external drive, then trimmed on disk (scripts/archive.ts).
+  archive: z
+    .object({
+      dir: z.string().default("D:/brief-kit-archive"), // where the zips go (the external drive)
+      older_than_days: z.number().int().min(1).default(10), // a group is archived once nothing in it changed for this long
+      seven_zip: z.string().default("C:/Program Files/7-Zip/7z.exe"),
+    })
+    .prefault({}),
   image_gen: z
     .object({
       mode: z.enum(["local_render", "cloud_render", "mixed"]).default("mixed"),

@@ -17,6 +17,7 @@ All logs live in `analytics/vidanalysis/` (gitignored, local only):
 
 - `YYYY-MM-DD.json`: the raw snapshot (schema below), written by the gathering step.
 - `YYYY-MM-DD.md`: the analysis, written by the analysis step. Its **Open questions for next run** section is the list the next run must answer.
+- `.claude/skills/video-guider/guide.md`: the production guide, rebuilt at the end of every run (analysis step 9b) and read at the script step of every video except music videos.
 
 Files are named by local date (PST): `<date>` = today, e.g. `2026-11-05`. If a file for today already exists (a second run the same day), name the new pair `<date>-HHmm`. **The last report** = the earlier `.json` with the latest `captured_at`.
 
@@ -96,6 +97,19 @@ Read this run's JSON, **the last report's JSON and `.md` only**. Write `analytic
 7. **What to change**: at most 3 concrete suggestions (cadence, same-story spacing, topic, length, retention), each tied to a number above. Say how sure you are. Never suggest anything that breaks CLAUDE.md (facts, licenses, handoffs).
 8. **Open questions for next run**: specific, checkable, with the video ids to look at.
 9. **In plain English** (the user's rule, 2026-11-09): the last section before the status line, titled `## In plain English: three things to try`. Three suggestions to boost engagement, drawn from this report, written so a 9th grader gets them: everyday words, short sentences, no video ids, no percentages, no jargon (CTR, AVD, impressions, "ceiling", "feed test"; say "people clicked", "people kept watching"). One or two sentences each: what to do, then why, in words. They may restate "What to change" more simply, and they follow the same rules (nothing that breaks CLAUDE.md).
+9b. **Rebuild the video guide** (the user's rule, 2026-11-30). Do this after step 9 and before the status line, because the scheduled window closes two minutes after the status line appears.
+   - **Source:** the "In plain English" sections of this report and the two reports before it. This is the one place a run reads more than the last report. It carries their advice forward and draws no trends from them. Read a report's "What to change" only to clarify an item and how sure it was.
+   - **Write:** rewrite `.claude/skills/video-guider/guide.md` from scratch, in the same format as the current file:
+     - a **Built** line naming the three reports;
+     - **Apply:** at most 6 items. Each is an instruction in production terms, followed by its scope tag (`topic`, `hook`, `title`, `shape`, `length` or `visuals`), how sure it is (sure, fairly sure or guess), the report dates, and one plain "Why" line;
+     - **For the user:** posting schedules, retitling videos already up, thumbnails, and anything else that isn't how a video gets made.
+   - **Merge:** combine duplicates. The newest report wins a conflict. Drop advice a later report withdrew, and advice that is done or no longer fits.
+   - **Never:**
+     - numbers, percentages or video ids (the file is tracked in git, and the analytics stay private);
+     - an item that breaks CLAUDE.md or a memory rule;
+     - edits to any other skill, to CLAUDE.md or to `SKILL.md` in that folder.
+   - **If the write fails:** say so in the log and go on to the status line. The old guide stays and its Built date shows its age.
+   - Add one line to the log, just above the status line: `Video guide rebuilt: <n> items to apply, <n> for the user`.
 10. **Status line**: the last line, `Status: done` (or `Status: stopped: <reason>`).
 
 ### Monetization denial risk rubric

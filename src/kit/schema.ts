@@ -339,6 +339,12 @@ export const episodeSchema = z.object({
         .describe(
           "The caption look: 'classic' (default; words appear as spoken, the current one in the highlight colour), 'pop' (each word bounces in, the current one on an accent block, a little larger), 'line' (the whole phrase shows at once in sentence case, words not yet spoken dimmed, the current one underlined). The frontier and asked-claude themes keep their own captions",
         ),
+      off: z
+        .boolean()
+        .optional()
+        .describe(
+          "true: no burned-in captions anywhere in the video, cold open and outro included (e.g. a long video captioned on YouTube with an uploaded caption file instead, so translated CC doesn't stack on English text). Default false",
+        ),
       numbers: z.boolean().optional().describe("true draws every spoken number ('ten billion', 'twenty twenty-eight', '2028') in the accent colour"),
       keywords: z
         .array(z.string().min(1))

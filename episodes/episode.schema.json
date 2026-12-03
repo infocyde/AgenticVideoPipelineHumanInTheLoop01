@@ -1079,6 +1079,10 @@
                 "line"
               ]
             },
+            "off": {
+              "description": "true: no burned-in captions anywhere in the video, cold open and outro included (e.g. a long video captioned on YouTube with an uploaded caption file instead, so translated CC doesn't stack on English text). Default false",
+              "type": "boolean"
+            },
             "numbers": {
               "description": "true draws every spoken number ('ten billion', 'twenty twenty-eight', '2028') in the accent colour",
               "type": "boolean"

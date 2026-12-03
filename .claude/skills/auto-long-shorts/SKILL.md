@@ -62,6 +62,7 @@ Settings: `config.yaml` `auto_long_shorts:` (defaults: `min: 3`, `max: 3`, `min_
    skip / update / new. Skips go in the run report with the video they match.
 3. Drop an idea that can't stand on facts: a single unverified claim or a rumour with no reputable outlet. Note
    why. (A story about people is fine: show them in licensed photos, CLAUDE.md "Show the people involved".)
+3b. **Analytics guide** (the video-guider skill, 2026-11-30): when two ideas are close, prefer the one its `topic` items favor. It never lifts an idea past the success rating gate or the "epic only" bar.
 4. **Success rating gate** (the user's rule, 2026-11-27): rate each surviving idea Low, Medium or High for passing
    500 views with the points table in new-episode section 8b ("Success rating"), judging the hook by the angle the
    script will lead with. Make **only the High ones**. If none is High, make **only the single best Medium**. Lows
@@ -104,20 +105,21 @@ RAM and usage, and a crowd of them delays the first render (see the 2026-11-01 c
 Follow CLAUDE.md "Agents" and `config.yaml` `agents:` for the model of each step (opus or sonnet = latest, effort
 high). The default config gives, per Short:
 
-1. **Writer agent** (similarity → research → factcheck → script, one sonnet agent): `npm run new -- <slug> --format
+1. **Writer agent** (similarity → research → factcheck → script, one sonnet agent): the writer runs the **video-guider** skill before the script and logs it in `notes.md`; `npm run new -- <slug> --format
    long-short --count <chapters>`; research, `article.md`, `research.md`; fact-check the recon premise and every
    figure (table in `notes.md`: claim, what sources show, what the video says); `voiceover.txt` per section 8b; the
    `summary`. No colons, no fragment sentences, a viewer question before the CTA.
 2. **Review** (opus): if the main session is opus, do it yourself: read `notes.md`, `article.md`, `voiceover.txt`;
-   fix overreach, unattributed claims, missing caveats, one-sided framing (the swap test of CLAUDE.md rule 9 on the
+   fix overreach, unattributed claims, missing caveats, items in the video guide that weren't followed without a stated reason (`## Guide` in `notes.md`), one-sided framing (the swap test of CLAUDE.md rule 9 on the
    script, `summary` and on-screen text: softened adversary acts, state media taken as fact, moral asides on US
    actions that an adversary's equivalent wouldn't get; logged in `notes.md` under "One standard"), ear problems.
    This replaces the user's script approval, so
    be strict: when a figure isn't sourced, cut it.
 3. **Production agent** (opus), started after review, which runs the **media** step (sonnet agent) in parallel:
-   voice with **ElevenLabs** (`config.yaml` `auto_long_shorts.voiceEngine: elevenlabs`, the user's choice 2026-11-02:
-   `npm run voice -- <slug> --engine elevenlabs`, from bash; `--force` for a new take, adding `--seed <n>` since the seed
-   is sent too; it's a cloud call, so no GPU queue), voice-check, the **final voice pass** (section 8b; at most 5 voice runs, then keep the best take),
+   voice with **local Chatterbox** (`config.yaml` `auto_long_shorts.voiceEngine: chatterbox`, the user's rule 2026-12-02;
+   ElevenLabs before: `npm run voice -- <slug> --engine chatterbox`, from bash; `--force` for a new take, adding `--seed <n>`;
+   a GPU job, so it waits its turn in the GPU queue below), voice-check, the **final voice pass** (section 8b; at most 5 voice runs, then keep the best take),
+   the **avatar scene** for AI and tech Shorts (section 8b "Avatar scene": one scene of av_front in the monitor room, straight to camera; in full auto a Grok clip made by the main session in the browser, lip-synced locally with LatentSync, Kling Avatar only as the fallback),
    infographics at `--size 1200x850`, `episode.json`, licensed media with `credits.json`, `assets`, `check` (0
    errors), half-scale test stills. It does **not** compose, render, preview or upload.
 4. **Review of the credits and contact sheets** (opus, main session): every file licensed per CLAUDE.md rule 3,
@@ -138,11 +140,10 @@ review passes → compose → render → credits and upload-text → upload (sec
 compose. Don't wait for the other Shorts' agents before taking a ready one through; between notifications, check
 whether any Short is ready and take it.
 
-Compose, render and upload never run in parallel (one GPU). ElevenLabs voicing (the default since 2026-11-02) is a
-cloud call and needs no GPU slot. **Local voicing is a GPU job** (only if a run falls back to `--engine qwen`; Qwen
-1.7B, about 6 GB of VRAM): then only one `npm run voice` at a time across the whole run, and never during a compose or render.
+Compose, render and upload never run in parallel (one GPU). **Local voicing is a GPU job** (Chatterbox, the default
+since 2026-12-02, or `--engine qwen`): only one `npm run voice` at a time across the whole run, and never during a compose, render or local lip-sync.
 Before voicing, a production agent checks for one already running (`Get-CimInstance Win32_Process` whose
-CommandLine contains `voice` with `--engine qwen`, `compose` or `remotion`) and waits, re-checking every 30 s;
+CommandLine contains `voice` with `--engine chatterbox` or `--engine qwen`, `lipsync`, `compose` or `remotion`) and waits, re-checking every 30 s;
 the main session makes the same check before each compose or render. **Memory:** a render holds about 9 GB plus a dozen
 headless Chrome tabs; on 2026-11-01 a render started while ten agents were still working ran the PC down to 4 GB free
 and FFmpeg crashed. Before each compose or render, run `npm run kill` and check free RAM (`Get-CimInstance
