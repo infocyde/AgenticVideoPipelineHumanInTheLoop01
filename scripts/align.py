@@ -27,6 +27,17 @@ from faster_whisper import WhisperModel
 ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
         "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
 TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+# Chatterbox Turbo emotion / sound tags ("[sigh]", "[clear throat]"): spoken by Turbo only, never captioned or aligned.
+# Keep in step with VOICE_TAGS in scripts/lib/episode.ts and scripts/voice.py.
+VOICE_TAGS = ["laugh", "chuckle", "sigh", "gasp", "groan", "cough", "clear throat", "sniff", "shush", "whispering",
+              "happy", "angry", "fear", "surprised", "sarcastic", "dramatic", "crying", "narration", "advertisement"]
+VOICE_TAG_RE = re.compile(r"\[(?:" + "|".join(map(re.escape, VOICE_TAGS)) + r")\]", re.I)
+
+
+def strip_voice_tags(text: str) -> str:
+    return VOICE_TAG_RE.sub(" ", text)
+
+
 ORD = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth",
        "twelve": "twelfth", "twenty": "twentieth", "thirty": "thirtieth", "forty": "fortieth", "fifty": "fiftieth",
        "sixty": "sixtieth", "seventy": "seventieth", "eighty": "eightieth", "ninety": "ninetieth"}
@@ -133,7 +144,7 @@ def main() -> None:
     model_name = sys.argv[5] if len(sys.argv) > 5 else "medium.en"
     device = sys.argv[6] if len(sys.argv) > 6 else "cpu"
 
-    script_words = script.read_text(encoding="utf-8").split()
+    script_words = strip_voice_tags(script.read_text(encoding="utf-8")).split()
     print(f"transcribing {audio.name} with {model_name} on {device} (a few minutes on CPU)...", flush=True)
     heard, lines, duration = transcribe(load_audio(audio), model_name, device)
     words, matched = align(script_words, heard, duration)

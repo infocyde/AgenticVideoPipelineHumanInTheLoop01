@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { estimateTiming } from "../src/kit/lib/timing.ts";
 import type { EpisodeInput } from "../src/kit/schema.ts";
 import { scanAssets } from "./lib/assets.ts";
-import { loadFromDisk } from "./lib/episode.ts";
+import { loadFromDisk, stripVoiceTags } from "./lib/episode.ts";
 import { isMusicVideoSlug } from "./lib/musicVideo.ts";
 import { bold, fail, fmtTime, info, ok, parseArgs, paths, readJson, requireSlug, ROOT, run, venvPython, warn } from "./lib/util.ts";
 import { sync } from "./sync.ts";
@@ -26,7 +26,7 @@ try {
 const audio = join(p.pub, voiceover);
 
 if (flags.estimate) {
-  writeFileSync(p.timing, JSON.stringify(estimateTiming(readFileSync(p.script, "utf8")), null, 1) + "\n");
+  writeFileSync(p.timing, JSON.stringify(estimateTiming(stripVoiceTags(readFileSync(p.script, "utf8"))), null, 1) + "\n");
   ok(`wrote estimated timing (no audio) to public/episodes/${slug}/timing.json`);
 } else {
   if (!existsSync(audio)) fail(`No voiceover at public/episodes/${slug}/${voiceover}. Save the MP3 there (or run with --estimate to preview from text).`);

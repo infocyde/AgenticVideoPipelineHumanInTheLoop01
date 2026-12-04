@@ -1,37 +1,37 @@
 # Video guide
 
-Built: 2026-11-30, from vidanalysis 2026-11-30, 2026-11-26 and 2026-11-19 (plain-English sections; "What to change" read
-only to clarify). First build, by hand, when the skill was made. Rebuilt by every vidanalysis run (step 9b).
+Built: 2026-12-03, from vidanalysis 2026-12-03, 2026-11-30 and 2026-11-26 (plain-English sections; "What to change" read
+only to clarify). Rebuilt by every vidanalysis run (step 9b).
 
 ## Apply
 
-1. **Open on the single most surprising true fact, in the first two seconds, with a picture that shows it.** Don't start
-   on a title card or setup. When the story has a real open question, lead with a big specific claim and then that
-   honest question ("no human has checked it"). The fact and the question must come from the fact-check.
-   `hook` · fairly sure · 11-19, 11-26, 11-30
-   - Why: the Shorts people stayed with opened on something concrete and surprising. The ones that opened slowly
-     lost most viewers within seconds.
-2. **Write titles as plain, natural sentences that say what happened.** Use "Update" only for a real follow-up, which
-   the similarity review has to have called an update. Don't use the "Topic: detail" or "Topic Update: detail"
-   skeletons, or "What X claims vs what the record shows". Don't give two videos in a row the same title shape.
-   `title` · sure (it lowers the mass-produced look) · 11-26, 11-30
-   - Why: the video that took off had a normal-sentence title. Repeating one pattern makes the channel look
-     mass-produced to YouTube's reviewers.
-3. **Prefer follow-ups on big running world stories when picking topics, and open each one on one new, concrete fact**
-   (a new figure, an official admission). Give it a recap of one sentence at most.
-   `topic`, `hook` · fairly sure · 11-30
-   - Why: the newest follow-ups on Iran and Russia were shown to over a thousand people each, and most watched to the
-     end.
-   - This doesn't override "epic only" or the similarity review.
-4. **For long (landscape) videos, pick something people already search for, and give it a plain "explained" or "how it
-   works" style title.**
-   `topic`, `title` · fairly sure · 11-19
-   - Why: the long videos that keep finding new viewers are found through search.
+1. **Prefer the "AI cracks a hard math problem that no human has checked yet" lane when picking topics.** Lead with the
+   big specific claim, then the honest open question ("no human has checked it"). Both must come from the fact-check.
+   `topic`, `hook` · fairly sure · 11-26, 12-03
+   - Why: the two short videos in this lane are the channel's most-watched recent ones, and nearly everyone stayed to
+     the end.
+   - This doesn't override "epic only" or the similarity review, which may make a new one an update.
+2. **Open on the single most surprising true fact, in the first two seconds, with a picture that shows it.** Don't start
+   on a title card or setup.
+   `hook` · fairly sure · 11-26, 11-30
+   - Why: the short videos people stayed with opened on something concrete and surprising.
+3. **Write titles as plain, natural sentences that say what happened, and keep them varied.** Use "Update" only for a
+   real follow-up that the similarity review called an update. Don't use the "Topic: detail" or "Topic Update: detail"
+   skeletons, or "What X claims vs what the record shows". Don't let a new pattern ("N Things…", "…Does It Again!")
+   become a habit, and don't give two videos in a row the same title shape.
+   `title` · sure (it lowers the mass-produced look) · 11-26, 11-30, 12-03
+   - Why: the videos that took off had normal-sentence titles. When the repeated patterns dropped, the channel's
+     mass-produced risk dropped with them.
+4. **Follow-ups on big running world stories are worth making only when there's one new, concrete fact to open on** (a
+   new figure, an official admission). Recap in one sentence at most.
+   `topic`, `hook` · guess (hit-and-miss since) · 11-30, 12-03
+   - Why: two such follow-ups reached over a thousand people each, but the next few were mostly skipped.
 
 ## For the user (not production work)
 
-- Two recent AI long videos were shown to many people but almost nobody clicked. They need a new title and thumbnail
-  in Studio. (11-30)
-- Space out Shorts from the same story or episode: never two on one story the same day, and post Shorts cut from an
-  episode after the episode is public. (11-19, 11-26; the 11-26 cap of 4–5 Shorts a day was withdrawn by 11-30)
-- Republishing a stranded Short worked twice out of four tries. Keep it rare. (11-30)
+- Don't post a pile of videos on one theme or story at once. Spread them a day or more apart, and post Shorts cut from
+  an episode after the episode is public. (11-26, 12-03)
+- Two finished math Shorts are still private. If their facts check out, they fit the lane that's working. (12-03)
+- Republishing a stranded Short worked twice out of four tries, then stalled. Keep it rare. (11-30)
+- The two AI long videos with very few clicks have been retitled. Wait for the next report before changing them again.
+  (11-30, 12-03)

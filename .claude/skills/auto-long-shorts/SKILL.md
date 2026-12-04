@@ -108,7 +108,9 @@ high). The default config gives, per Short:
 1. **Writer agent** (similarity → research → factcheck → script, one sonnet agent): the writer runs the **video-guider** skill before the script and logs it in `notes.md`; `npm run new -- <slug> --format
    long-short --count <chapters>`; research, `article.md`, `research.md`; fact-check the recon premise and every
    figure (table in `notes.md`: claim, what sources show, what the video says); `voiceover.txt` per section 8b; the
-   `summary`. No colons, no fragment sentences, a viewer question before the CTA.
+   `summary`; one **emotional theme** (serious, light-hearted, scary, confused, tense or enthusiastic) and a few Chatterbox emotion
+   tags in `voiceover.txt` (new-episode 8b, the user's rule 2026-12-03). No colons, no fragment sentences, a viewer
+   question before the CTA.
 2. **Review** (opus): if the main session is opus, do it yourself: read `notes.md`, `article.md`, `voiceover.txt`;
    fix overreach, unattributed claims, missing caveats, items in the video guide that weren't followed without a stated reason (`## Guide` in `notes.md`), one-sided framing (the swap test of CLAUDE.md rule 9 on the
    script, `summary` and on-screen text: softened adversary acts, state media taken as fact, moral asides on US

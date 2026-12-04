@@ -31,6 +31,23 @@ KOKORO_VOICES = {
 }
 
 
+# Chatterbox Turbo emotion / sound tags (its tokenizer's added tokens). In voiceover.txt they steer Turbo's delivery
+# ("[chuckle] Would you pay to see it?"); every other engine would read them aloud, so they are stripped for those.
+# Captions, align and check never see them. Keep in step with VOICE_TAGS in scripts/lib/episode.ts and scripts/align.py.
+VOICE_TAGS = ["laugh", "chuckle", "sigh", "gasp", "groan", "cough", "clear throat", "sniff", "shush", "whispering",
+              "happy", "angry", "fear", "surprised", "sarcastic", "dramatic", "crying", "narration", "advertisement"]
+VOICE_TAG_RE = re.compile(r"\s*\[(?:" + "|".join(map(re.escape, VOICE_TAGS)) + r")\]\s*", re.I)
+
+
+def keeps_voice_tags(a):
+    return a.get("engine") == "chatterbox" and a.get("model") == "turbo"
+
+
+def strip_voice_tags(text):
+    """Drop the tags, keeping the line breaks around them (a paragraph break still gets its longer pause)."""
+    return VOICE_TAG_RE.sub(lambda m: "\n" * m.group(0).count("\n") or " ", text)
+
+
 def sentences(text):
     """[(sentence, pause_after_multiplier)]: split on blank lines (paragraphs), then sentence ends."""
     out = []
@@ -362,7 +379,18 @@ def main():
 
     a = json.load(open(sys.argv[1], encoding="utf-8"))
     text = open(a["text"], encoding="utf-8").read()
+    if not keeps_voice_tags(a):
+        text = strip_voice_tags(text)
     chunks = sentences(text)
+    # A sentence that is only tags (e.g. "[laugh]" on its own line) would give Turbo nothing to say: fold it into the next.
+    if keeps_voice_tags(a):
+        merged = []
+        for s, p in chunks:
+            if merged and not strip_voice_tags(merged[-1][0]).strip():
+                merged[-1] = (merged[-1][0] + " " + s, p)
+            else:
+                merged.append((s, p))
+        chunks = merged
     if not chunks:
         sys.exit("voiceover.txt is empty")
 

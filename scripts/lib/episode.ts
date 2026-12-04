@@ -51,5 +51,19 @@ export const loadFromDisk = (slug: string): Loaded => {
   return out;
 };
 
-/** Words of voiceover.txt, split exactly as alignment splits them. */
-export const scriptWords = (file: string) => readFileSync(file, "utf8").split(/\s+/).filter(Boolean);
+/**
+ * Chatterbox Turbo's emotion / sound tags (its tokenizer's added tokens, ResembleAI/chatterbox-turbo). A long Short's
+ * voiceover.txt may carry them, e.g. "[chuckle] Would you pay…" (the user's emotional-theme rule, 2026-12-03). They are
+ * spoken by Turbo only (voice.py strips them for every other engine) and never shown or aligned: captions, timing and
+ * check all read the script through `stripVoiceTags`. Keep this list in step with VOICE_TAGS in scripts/align.py and
+ * scripts/voice.py.
+ */
+export const VOICE_TAGS = [
+  "laugh", "chuckle", "sigh", "gasp", "groan", "cough", "clear throat", "sniff", "shush", "whispering",
+  "happy", "angry", "fear", "surprised", "sarcastic", "dramatic", "crying", "narration", "advertisement",
+] as const;
+const VOICE_TAG_RE = new RegExp(`\\[(?:${VOICE_TAGS.join("|")})\\]`, "gi");
+export const stripVoiceTags = (text: string) => text.replace(VOICE_TAG_RE, " ");
+
+/** Words of voiceover.txt, split exactly as alignment splits them (voice tags left out). */
+export const scriptWords = (file: string) => stripVoiceTags(readFileSync(file, "utf8")).split(/\s+/).filter(Boolean);
