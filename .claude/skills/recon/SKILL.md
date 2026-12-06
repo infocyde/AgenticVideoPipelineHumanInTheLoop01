@@ -39,23 +39,30 @@ Recon needs the user's signed-in X session, so it runs through **Claude in Chrom
 
 `navigate` to the list URL. Lists are newest first. X only keeps the posts near the screen in the page, so the posts must be collected while scrolling. Don't scroll and read by hand (two tool calls per screen, about 50 per list): the page scrolls and collects itself, in a few calls (2026-11-14).
 
-**a. Scroll passes.** Run this with `javascript_tool`, set `MAX` and `HOURS` (full recon: `max_posts` and `hours_back`; recon light: `posts_per_list` and `hours_back`). One pass scrolls about 15 screens (~25 s) and collects every post into `window.__recon`, de-duplicated by link. It only scrolls and reads; it clicks nothing. It returns one short line, because `javascript_tool` truncates long output. **Run it again until the line says `done`** (usually 3–4 passes for 200 posts). Run each pass as its own call, not several in one `browser_batch` (a long batch timed out and X showed "Something went wrong").
+**a. Scroll passes.** Run this with `javascript_tool`, set `MAX` and `HOURS` (full recon: `max_posts` and `hours_back`; recon light: `posts_per_list` and `hours_back`). One pass scrolls about 15 screens (~25 s) and collects every post into `window.__recon`, de-duplicated by link. It only scrolls and reads; it clicks nothing. It returns one short line, because `javascript_tool` truncates long output. **Run it again until the line says `done`** (usually 3–4 passes for 200 posts). Old posts are skipped, and the list ends only at three old posts in a row, so open each list **once**: don't reload it and start over (a reload wipes the collected posts and re-reads them all). Run each pass as its own call, not several in one `browser_batch` (a long batch timed out and X showed "Something went wrong").
 
 ```js
 const MAX = 200, HOURS = 48, STEPS = 15;
-const R = (window.__recon ??= { posts: new Map(), done: false, why: "", idle: 0 });
+const R = (window.__recon ??= { posts: new Map(), old: new Set(), oldRun: 0, done: false, why: "", idle: 0 });
 const cutoff = Date.now() - HOURS * 36e5;
 const me = (document.querySelector('[data-testid="AppTabBar_Profile_Link"]')?.getAttribute("href") ?? "").toLowerCase();
 const grab = () => {
   for (const a of document.querySelectorAll('article[data-testid="tweet"]')) {
     const time = a.querySelector("time");
     const link = time?.closest("a")?.href;
-    if (!link || R.posts.has(link)) continue;
+    if (!link || R.posts.has(link) || R.old.has(link)) continue;
     const context = a.querySelector('[data-testid="socialContext"]')?.innerText ?? ""; // "X reposted", "Pinned"
     if (/pinned/i.test(context)) continue; // pinned posts don't count and don't trigger the time stop
     const iso = time.getAttribute("datetime") ?? "";
-    // A repost shows the original's time, so only the list's own posts trigger the time stop.
-    if (!/reposted/i.test(context) && Date.parse(iso) < cutoff) { R.done = true; R.why = `${HOURS} h reached`; return; }
+    // Old posts are dropped, but one alone doesn't end the list: a busy list mixes in old ones (the original shown
+    // above a reply). The list ends at 3 old posts in a row (2026-12-05: a single old post stopped a list at 29 of 120).
+    // A repost shows the original's time, so reposts never count as old.
+    if (!/reposted/i.test(context) && Date.parse(iso) < cutoff) {
+      R.old.add(link);
+      if (++R.oldRun >= 3) { R.done = true; R.why = `${HOURS} h reached`; return; }
+      continue;
+    }
+    R.oldRun = 0;
     const names = [...a.querySelectorAll('[data-testid="User-Name"]')];
     const author = names[0]?.querySelector('a[href^="/"]')?.getAttribute("href") ?? "";
     R.posts.set(link, {
@@ -83,7 +90,7 @@ for (let i = 0; i < STEPS && !R.done; i++) {
   window.scrollBy(0, innerHeight * 0.9);
   await new Promise((r) => setTimeout(r, 1500));
 }
-`${R.posts.size} posts · ${R.done ? "done: " + R.why : "not done, run again"}`
+`${R.posts.size} posts, ${R.old.size} old skipped · ${R.done ? "done: " + R.why : "not done, run again"}`
 ```
 
 **b. Dump and read.** In one `browser_batch`: this `javascript_tool` call, then `get_page_text` on the same tab. It replaces your own tab's local copy of the page with the collected posts as JSON, so `get_page_text` returns all of them whole. That's only your tab's DOM; nothing changes on X. The next list's `navigate` loads X again.
@@ -156,7 +163,7 @@ Everything here is a lead, like X: video titles and view counts are not facts (C
 
 **From YouTube.** A search from "What people are looking for", or a High-volume topic search, can be an idea even with no X cluster, if it passes the lanes test and the already-covered check. These are evergreen explainers more than news. At most 2 of `ideas`, marked **From YouTube**, ranked by search volume among the X ideas.
 
-**Already covered?** Compare each story with the episodes (titles and `summary` in `episode.json`) and with recent `recon/*.md` reports. Drop a story that's already an episode or was in a report in the last 14 days, unless something new has happened since. Then keep it, marked **NEW DEVELOPMENT** with what changed and which episode or report it follows.
+**Already covered?** Compare each story with the episodes (titles and `summary` in `episode.json`) and with recent `recon/*.md` reports. Drop a story that's already an episode or was in a report in the last 7 days (older reports are pruned, step 5), unless something new has happened since. Then keep it, marked **NEW DEVELOPMENT** with what changed and which episode or report it follows.
 
 ### 4. Report
 
@@ -180,6 +187,17 @@ A **From YouTube** idea has no `Posts:` line; its `Why:` says what people are se
 Before the list, one line: what was read (lists, posts, time window, trends, YouTube topic pages). After it, one line for stories that almost made it, so the user can ask for them.
 
 **Save a copy** to `recon/<YYYY-MM-DD>.md` (`-2`, `-3` for a second run the same day): the same list plus, under it, every cluster you formed with its post links and account counts, and a "YouTube" section: the "What people are looking for" terms and each topic page's searches (with volume) and top videos. `recon/` is local and git-ignored; later runs read it to skip ideas the user has already seen.
+
+### 5. Prune old reports (every run, after saving)
+
+Keep one week of recon reports, full and light (the user's rule, 2026-12-06). Right after the copy is saved, send every report dated more than 7 days before today to the **Recycle Bin**, never a hard delete: `recon/<YYYY-MM-DD>[-N].md` and `recon/light/<YYYY-MM-DD>-<HHmm>.md`, judged by the date in the file name. It doesn't touch `recon/runs/` or `recon/youtube/`. In PowerShell, from the repo root:
+
+```powershell
+Add-Type -AssemblyName Microsoft.VisualBasic; $cut = (Get-Date).Date.AddDays(-7)
+Get-ChildItem recon\*.md, recon\light\*.md | Where-Object { $_.Name -match '^(\d{4}-\d{2}-\d{2})' -and [datetime]$Matches[1] -lt $cut } | ForEach-Object { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($_.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); "binned $($_.Name)" }
+```
+
+Add one short line in chat after the list, e.g. "Pruned 3 old reports to the Recycle Bin". If the prune fails, say so and go on: it never blocks the report.
 
 ## What recon is not
 

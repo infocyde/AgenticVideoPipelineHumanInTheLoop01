@@ -16,7 +16,7 @@ Read `config.yaml` `recon_light:` (list URLs come from `recon: lists`). Defaults
 | Key | Default | What it does |
 |---|---|---|
 | `posts_per_list` | 200 | read up to the newest this many posts on each list in `recon: lists` |
-| `hours_back` | 48 | stop a list early at the first post older than this many hours (whichever of the two limits comes first) |
+| `hours_back` | 48 | stop a list early at three posts in a row older than this many hours (whichever of the two limits comes first) |
 | `trends` | 40 | read the first this many trends on `https://x.com/explore/tabs/trending` |
 | `picks` | 10 | items in the file |
 | `youtube` | `true` | do the YouTube check (step 2b) |
@@ -38,7 +38,7 @@ Follow the **Browser** section of the `recon` skill exactly (`.claude/skills/rec
 
 ### 1. Lists: last `posts_per_list` posts or `hours_back` hours each (200 / 48 h), whichever comes first
 
-For each URL in `recon: lists`: `navigate`, then read it the way step 1 of the recon skill says (`.claude/skills/recon/SKILL.md`): **scroll passes** of its `javascript_tool` script with `MAX = posts_per_list` and `HOURS = hours_back`, repeated until it says `done`, then **one `browser_batch`** with the dump script and `get_page_text`. About 4–5 calls per list. Never scroll and read screen by screen. The script stops at `posts_per_list` posts **or** at the first post older than `hours_back` hours, dropping that post and anything older. A busy list stops at the post count; a slow list stops at the time limit, so it never reaches back weeks. Pinned posts don't count and don't trigger the time stop, and neither does a repost of an older post. If the list runs out first, use what's there. Keep link, author, badge, time, text, linked article, engagement.
+For each URL in `recon: lists`: `navigate`, then read it the way step 1 of the recon skill says (`.claude/skills/recon/SKILL.md`): **scroll passes** of its `javascript_tool` script with `MAX = posts_per_list` and `HOURS = hours_back`, repeated until it says `done`, then **one `browser_batch`** with the dump script and `get_page_text`. About 4–5 calls per list. Never scroll and read screen by screen. The script stops at `posts_per_list` posts **or** at three posts in a row older than `hours_back` hours, dropping every old post it meets (a lone old post among new ones, such as the original above a reply, doesn't end the list; 2026-12-05). Open each list **once**: if a pass result looks wrong, say so in the file's Read line rather than reloading the list and starting over. A busy list stops at the post count; a slow list stops at the time limit, so it never reaches back weeks. Pinned posts don't count and don't trigger the time stop, and neither does a repost of an older post. If the list runs out first, use what's there. Keep link, author, badge, time, text, linked article, engagement.
 
 ### 2. Trending: top `trends` (40)
 
@@ -64,7 +64,9 @@ No minimum account count: a single strong post can make the list. Glance at epis
 
 ### 4. Write the file
 
-Close your tab. Write `recon/light/<YYYY-MM-DD>-<HHmm>.md` (local time; the folder is under the git-ignored `recon/`). It lives in `light/` so the full recon's 14-day history and the auto run's "newest recon report" never pick it up.
+Close your tab. Write `recon/light/<YYYY-MM-DD>-<HHmm>.md` (local time; the folder is under the git-ignored `recon/`). It lives in `light/` so the full recon's 7-day history and the auto run's "newest recon report" never pick it up.
+
+Then **prune old reports**: run the PowerShell command in step 5 of the recon skill (`.claude/skills/recon/SKILL.md`). It sends every recon report, full and light, dated more than 7 days before today to the Recycle Bin (never a hard delete; the user's rule, 2026-12-06). A failed prune never blocks the file; mention it in your reply.
 
 ```markdown
 # Recon light · <YYYY-MM-DD HH:mm>

@@ -290,7 +290,7 @@ recon_light:
   # of the trending tab, read-only in your browser, and the whole output is one file, recon/light/<date>-<HHmm>.md,
   # with the top few things you might be interested in, shown in chat too. No trend dives, no News tab.
   posts_per_list: 200 # newest posts read on each list, up to hours_back (125 until 2026-11-28, 100 until 2026-11-04)
-  hours_back: 48      # ...or stop a list at its first post older than this, whichever comes first (2026-11-12)
+  hours_back: 48      # ...or stop a list at 3 posts in a row older than this, whichever comes first (2026-11-12; 3 in a row since 2026-12-05)
   trends: 40          # first this many trends (20 until 2026-11-03) on x.com/explore/tabs/trending
   picks: 10           # items in the file (fewer if fewer are worth it; 5 until 2026-11-04)
   youtube: true       # quick YouTube check: what people search and watch, on every pick (2026-11-09)

@@ -19,7 +19,7 @@ All logs live in `analytics/vidanalysis/` (gitignored, local only):
 - `YYYY-MM-DD.md`: the analysis, written by the analysis step. Its **Open questions for next run** section is the list the next run must answer.
 - `.claude/skills/video-guider/guide.md`: the production guide, rebuilt at the end of every run (analysis step 9b) and read at the script step of every video except music videos.
 
-Files are named by local date (PST): `<date>` = today, e.g. `2026-11-05`. If a file for today already exists (a second run the same day), name the new pair `<date>-HHmm`. **The last report** = the earlier `.json` with the latest `captured_at`.
+Files are named by local date (PST): `<date>` = today, e.g. `2026-11-05`. If a file for today already exists (a second run the same day), name the new pair `<date>-HHmm`. **The last report** = the earlier `.json` with the latest `captured_at`. Logs are kept for 30 days (the three newest reports always); every run sends older ones to the Recycle Bin (analysis step 9c).
 
 **End every log** with a last line `Status: done` (or `Status: stopped: <reason>`): the scheduled run closes its window when it sees it.
 
@@ -110,6 +110,13 @@ Read this run's JSON, **the last report's JSON and `.md` only**. Write `analytic
      - edits to any other skill, to CLAUDE.md or to `SKILL.md` in that folder.
    - **If the write fails:** say so in the log and go on to the status line. The old guide stays and its Built date shows its age.
    - Add one line to the log, just above the status line: `Video guide rebuilt: <n> items to apply, <n> for the user`.
+9c. **Prune old logs** (the user's rule, 2026-12-06). After 9b and before the status line, send every file in `analytics/vidanalysis/` and `analytics/vidanalysis/runs/` dated more than 30 days before today (by the date in the file name) to the **Recycle Bin**, never a hard delete. Always keep the three newest reports (the `.md` and `.json` pairs 9b and the next run need), however old. In PowerShell, from the repo root:
+   ```powershell
+   Add-Type -AssemblyName Microsoft.VisualBasic; $d = 'analytics\vidanalysis'; $cut = (Get-Date).Date.AddDays(-30)
+   $keep = Get-ChildItem "$d\*.md" | Where-Object Name -match '^\d{4}-\d{2}-\d{2}' | Sort-Object Name -Descending | Select-Object -First 3 | ForEach-Object BaseName
+   Get-ChildItem "$d\*", "$d\runs\*" -File | Where-Object { $_.Name -match '^(\d{4}-\d{2}-\d{2})' -and [datetime]$Matches[1] -lt $cut -and $keep -notcontains $_.BaseName } | ForEach-Object { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($_.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); "binned $($_.Name)" }
+   ```
+   Add one line to the log above the status line: `Pruned <n> files older than 30 days`. A failed prune is noted there and never blocks the status line.
 10. **Status line**: the last line, `Status: done` (or `Status: stopped: <reason>`).
 
 ### Monetization denial risk rubric
