@@ -15,8 +15,8 @@ Read `config.yaml` `recon:` first. If the block is missing, use these defaults:
 |---|---|---|
 | `lists` | the user's two lists | X list URLs to read, in order |
 | `trending` | `https://x.com/explore/tabs/trending`, `https://x.com/explore/tabs/news` | trending pages to read |
-| `hours_back` | 48 | how far back to read each list (whichever of the two limits comes first) |
-| `max_posts` | 200 | per list, about this many; stop there even inside the window |
+| `hours_back` | 36 | how far back to read each list (whichever of the two limits comes first; 48 until 2026-12-07) |
+| `max_posts` | 500 | per list, about this many; stop there even inside the window (200 until 2026-12-07) |
 | `trend_dives` | 5 | at most this many trends opened to see what they're about |
 | `ideas` | 8 | at most this many ideas in the report (fewer when fewer stories cluster) |
 | `min_accounts` | 3 | a story needs posts from at least this many different accounts |
@@ -39,10 +39,10 @@ Recon needs the user's signed-in X session, so it runs through **Claude in Chrom
 
 `navigate` to the list URL. Lists are newest first. X only keeps the posts near the screen in the page, so the posts must be collected while scrolling. Don't scroll and read by hand (two tool calls per screen, about 50 per list): the page scrolls and collects itself, in a few calls (2026-11-14).
 
-**a. Scroll passes.** Run this with `javascript_tool`, set `MAX` and `HOURS` (full recon: `max_posts` and `hours_back`; recon light: `posts_per_list` and `hours_back`). One pass scrolls about 15 screens (~25 s) and collects every post into `window.__recon`, de-duplicated by link. It only scrolls and reads; it clicks nothing. It returns one short line, because `javascript_tool` truncates long output. **Run it again until the line says `done`** (usually 3–4 passes for 200 posts). Old posts are skipped, and the list ends only at three old posts in a row, so open each list **once**: don't reload it and start over (a reload wipes the collected posts and re-reads them all). Run each pass as its own call, not several in one `browser_batch` (a long batch timed out and X showed "Something went wrong").
+**a. Scroll passes.** Run this with `javascript_tool`, set `MAX` and `HOURS` (full recon: `max_posts` and `hours_back`; recon light: `posts_per_list` and `hours_back`). One pass scrolls about 15 screens (~25 s) and collects every post into `window.__recon`, de-duplicated by link. It only scrolls and reads; it clicks nothing. It returns one short line, because `javascript_tool` truncates long output. **Run it again until the line says `done`** (about 25 posts a pass as of 2026-12-07, so 8 passes for 200 posts and up to 20 for full recon's 500; keep `STEPS = 15`: a 30-step pass hit the tool's 45 s timeout). Old posts are skipped, and the list ends only at three old posts in a row, so open each list **once**: don't reload it and start over (a reload wipes the collected posts and re-reads them all). Run each pass as its own call, not several in one `browser_batch` (a long batch timed out and X showed "Something went wrong").
 
 ```js
-const MAX = 200, HOURS = 48, STEPS = 15;
+const MAX = 500, HOURS = 36, STEPS = 15;
 const R = (window.__recon ??= { posts: new Map(), old: new Set(), oldRun: 0, done: false, why: "", idle: 0 });
 const cutoff = Date.now() - HOURS * 36e5;
 const me = (document.querySelector('[data-testid="AppTabBar_Profile_Link"]')?.getAttribute("href") ?? "").toLowerCase();
@@ -103,6 +103,8 @@ document.body.replaceChildren(dump);
 delete window.__recon;
 `dumped ${posts.length}`
 ```
+
+**Read big dumps in chunks** (2026-12-07). `get_page_text` refuses a result much over ~20K characters ("too long to check"), and 200 posts as JSON is well over that, let alone 500. So keep the posts in `window.__lines`, one compact line each (link without `https://x.com/`, time, author, social context, `[MYRT]`/`[MINE]`/`[Q:…]` marks, text cut to ~230 characters, likes and views), and show about 60 lines at a time: replace the body with `window.__lines.slice(a, b)` in an `<article>`, then `get_page_text`. Read two chunks per `browser_batch` at most.
 
 X changes its markup now and then. If a pass collects nothing, or the dump has empty fields, check the `data-testid`s with `find`, or fall back to `get_page_text` after each `computer` scroll and pull the same fields from the text. Keep for each post: link, author handle and name, verified or organization badge, time, text, any linked article, engagement, and the user's marks (`repostedByMe`, `byMe`, `quoted`, or a "You reposted" social context). If `repostedByMe` is never true on any page, check one post with `find` for its repost button's state before trusting it: X may have renamed the testid.
 

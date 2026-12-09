@@ -277,8 +277,8 @@ recon:
   trending:
     - https://x.com/explore/tabs/trending
     - https://x.com/explore/tabs/news
-  hours_back: 48    # how far back to read each list
-  max_posts: 200    # about this many posts per list, then stop even inside the window (120 until 2026-11-28)
+  hours_back: 36    # how far back to read each list (48 until 2026-12-07)
+  max_posts: 500    # about this many posts per list, then stop even inside the window (200 until 2026-12-07, 120 until 2026-11-28)
   trend_dives: 5    # at most this many trends opened to see what they're about
   ideas: 8          # at most this many ideas in the report
   min_accounts: 3   # a story needs posts from at least this many different accounts
